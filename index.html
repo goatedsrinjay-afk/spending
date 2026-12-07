@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0F172A" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Spending">
+<title>Spending</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <h1 id="title">Overview</h1>
+    <button id="installBtn" class="pill hidden" type="button">Install app</button>
+  </header>
+
+  <main>
+    <!-- OVERVIEW -->
+    <section id="v-overview" class="view">
+      <div id="ov-empty" class="empty hidden">
+        <p><b>No spending yet.</b></p>
+        <p>Tap <b>+</b> to add a purchase, or go to <b>Import</b> to load a bank statement.</p>
+      </div>
+
+      <div class="card">
+        <div class="row-between"><span class="label">This week</span><span class="muted small" id="ov-weekrange"></span></div>
+        <div class="big" id="ov-week">€0,00</div>
+        <div class="meter"><span id="ov-meter"></span></div>
+        <div class="row-between small"><span id="ov-budget"></span><span id="ov-left"></span></div>
+        <div class="split">
+          <div><div class="label">Same day last week</div><div class="mid" id="ov-lastsame">€0</div><div id="ov-delta" class="delta"></div></div>
+          <div><div class="label">Last full week</div><div class="mid" id="ov-lastfull">€0</div><div class="muted small" id="ov-avg"></div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="label">Weekly spending · last 12 weeks</div>
+        <div class="legend"><span><i class="sw cur"></i>Within budget</span><span><i class="sw over"></i>Over budget</span><span><i class="sw dash"></i><span id="lg-budget">Budget</span></span></div>
+        <div class="chart" id="ch-weeks"></div>
+        <div class="caption" id="cap-weeks"></div>
+      </div>
+
+      <div class="card">
+        <div class="row-between"><span class="label">This week vs last week, per day</span></div>
+        <div class="legend"><span><i class="sw cur"></i>This week</span><span><i class="sw prev"></i>Last week</span></div>
+        <div class="chart" id="ch-days"></div>
+        <div class="caption" id="cap-days"></div>
+      </div>
+
+      <div class="card">
+        <div class="label">By category · this week vs last week</div>
+        <div id="ov-cats"></div>
+      </div>
+
+      <div class="card">
+        <div class="row-between"><span class="label">This month</span><span class="muted small" id="ov-monthname"></span></div>
+        <div class="split">
+          <div><div class="mid" id="ov-month">€0</div><div id="ov-mdelta" class="delta"></div></div>
+          <div><div class="muted small">Per day</div><div class="mid" id="ov-perday">€0</div><div class="muted small" id="ov-proj"></div></div>
+        </div>
+        <div class="chart" id="ch-months"></div>
+        <div class="caption" id="cap-months"></div>
+      </div>
+
+      <div class="card">
+        <div class="label">Where your money went · this month</div>
+        <div id="ov-places"></div>
+      </div>
+
+      <div class="card">
+        <div class="row-between"><span class="label">Latest</span><button class="link" type="button" data-go="list">See all</button></div>
+        <div id="ov-recent"></div>
+      </div>
+    </section>
+
+    <!-- TRANSACTIONS -->
+    <section id="v-list" class="view hidden">
+      <input id="q" class="search" type="search" placeholder="Search place or note" autocomplete="off">
+      <div class="chips" id="periodChips">
+        <button type="button" data-p="month" class="chip on">This month</button>
+        <button type="button" data-p="week" class="chip">This week</button>
+        <button type="button" data-p="lastweek" class="chip">Last week</button>
+        <button type="button" data-p="lastmonth" class="chip">Last month</button>
+        <button type="button" data-p="all" class="chip">All</button>
+      </div>
+      <select id="catFilter" class="select"></select>
+      <div class="sumbar"><span id="ls-count"></span><b id="ls-total"></b></div>
+      <div id="ls-list"></div>
+    </section>
+
+    <!-- IMPORT -->
+    <section id="v-import" class="view hidden">
+      <div class="card">
+        <div class="label">Import bank statement</div>
+        <p class="small">Pick a file from your bank. Works with <b>CSV</b> (best), <b>PDF</b> and <b>Excel</b>. You check every line before anything is added, and duplicates are skipped.</p>
+        <p class="small muted">The file is read on your phone. Nothing is uploaded anywhere.</p>
+        <button class="btn" id="impBtn" type="button">Choose file</button>
+        <input type="file" id="impFile" accept=".csv,.txt,.tab,.pdf,.xlsx,.xls,text/csv,application/pdf" hidden>
+        <div id="impStatus" class="small"></div>
+      </div>
+      <div class="card">
+        <div class="label">Getting a CSV from your bank</div>
+        <ul class="small tight">
+          <li><b>ING:</b> Mijn ING (website) → Betaalrekening → Afschriften → Downloaden → CSV (puntkomma).</li>
+          <li><b>ABN AMRO:</b> Internet Bankieren → Bij- en afschrijvingen → Downloaden → TXT of CSV.</li>
+          <li><b>Rabobank:</b> Rabo Online → Rekeningen → Transacties downloaden → CSV.</li>
+          <li><b>bunq / Revolut:</b> app → Statements → CSV.</li>
+        </ul>
+        <p class="small muted">Also accepts the Excel file exported from your old budget tracker.</p>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section id="v-settings" class="view hidden">
+      <div class="card">
+        <div class="label">Weekly budget</div>
+        <div class="inline"><span class="cur">€</span><input id="budget" type="number" inputmode="decimal" min="0" step="1"></div>
+      </div>
+      <div class="card">
+        <div class="label">Categories</div>
+        <div id="catEdit"></div>
+        <button class="btn ghost" id="addCat" type="button">Add category</button>
+      </div>
+      <div class="card">
+        <div class="label">Your data</div>
+        <p class="small muted">Everything is stored on this phone only. Make a backup now and then.</p>
+        <button class="btn ghost" id="expJson" type="button">Save backup file</button>
+        <button class="btn ghost" id="impJson" type="button">Restore from backup</button>
+        <input type="file" id="impJsonFile" accept=".json,application/json" hidden>
+        <button class="btn ghost" id="expCsv" type="button">Export all as CSV (for Excel)</button>
+        <button class="btn danger" id="wipe" type="button">Delete all data</button>
+      </div>
+      <p class="small muted center" id="ver"></p>
+    </section>
+  </main>
+
+  <nav class="tabs">
+    <button type="button" data-go="overview" class="on"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Overview</button>
+    <button type="button" data-go="list"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Spending</button>
+    <button type="button" id="fab" aria-label="Add purchase"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button type="button" data-go="import"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>Import</button>
+    <button type="button" data-go="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
+  </nav>
+</div>
+
+<!-- Add / edit sheet -->
+<div id="sheet" class="sheet-bg hidden">
+  <form id="txForm" class="sheet" autocomplete="off">
+    <div class="sheet-head"><b id="sheetTitle">Add purchase</b><button type="button" class="x" id="sheetClose" aria-label="Close">×</button></div>
+    <label class="fld amount"><span>€</span><input id="fAmount" type="text" inputmode="decimal" placeholder="0,00" required></label>
+    <label class="fld"><span class="lbl">Where</span><input id="fWhere" type="text" placeholder="e.g. Lidl Woensel" list="whereList" autocapitalize="words"></label>
+    <datalist id="whereList"></datalist>
+    <div class="lbl">Category</div>
+    <div class="chips wrap" id="fCats"></div>
+    <div class="two">
+      <label class="fld"><span class="lbl">Date</span><input id="fDate" type="date" required></label>
+      <label class="fld"><span class="lbl">Time</span><input id="fTime" type="time"></label>
+    </div>
+    <label class="fld"><span class="lbl">Note</span><input id="fNote" type="text" placeholder="optional"></label>
+    <button class="btn" type="submit" id="fSave">Save</button>
+    <button class="btn danger hidden" type="button" id="fDelete">Delete this purchase</button>
+  </form>
+</div>
+
+<!-- Import review -->
+<div id="review" class="sheet-bg hidden">
+  <div class="sheet tall">
+    <div class="sheet-head"><b>Check before adding</b><button type="button" class="x" id="revClose" aria-label="Close">×</button></div>
+    <div class="small" id="revInfo"></div>
+    <div class="row-between small"><button type="button" class="link" id="revAll">Tick all spending</button><button type="button" class="link" id="revNone">Untick all</button></div>
+    <div id="revList" class="revlist"></div>
+    <button class="btn" type="button" id="revAdd">Add</button>
+  </div>
+</div>
+
+<!-- Confirm dialog -->
+<div id="confirm" class="sheet-bg center hidden">
+  <div class="dialog"><p id="confirmMsg"></p><div class="two"><button class="btn ghost" type="button" id="confirmNo">Cancel</button><button class="btn danger" type="button" id="confirmYes">Delete</button></div></div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
