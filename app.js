@@ -1,7 +1,7 @@
 "use strict";
 /* Spending — simple personal spending tracker. All data stays in this browser (localStorage). */
 
-const VERSION = "1.4.3";
+const VERSION = "1.5.0";
 const KEY = "spending.v1";
 const COLORS = ["#0F766E","#2563EB","#D97706","#7C3AED","#DB2777","#059669","#DC2626","#0891B2","#6B7280","#65A30D","#9333EA","#EA580C"];
 const DEFAULT_CATS = [
@@ -13,10 +13,12 @@ const DEFAULT_CATS = [
   {id:"household",  name:"Household",     color:"#059669"},
   {id:"study",      name:"Study",         color:"#0891B2"},
   {id:"transport",  name:"Transport",     color:"#65A30D"},
+  {id:"tikkie",     name:"Tikkie",        color:"#0EA5E9"},
   {id:"rent",       name:"Rent & bills",  color:"#9333EA", fixed:true},
   {id:"other",      name:"Other",         color:"#6B7280"}
 ];
 const KEYWORDS = [
+  [/tikkie/i,"tikkie"],
   [/\bhuur\b|kamerhuur|\brent\b|verhuur|vastgoed|vesteda|trudo|woonbedrijf|woonstichting|sscw|holland2stay|xior|the social hub|student experience|servicekosten|eneco|vattenfall|essent|greenchoice|budget energie|energiedirect|brabant water|gemeentelijke belasting|\bbsd\b|waterschap|zorgverzekering|zilveren kruis|cz groep|\bcz\b|menzis|\bvgz\b|\bonvz\b|\bdsw\b|interpolis|\bfbto\b/i,"rent"],
   [/albert ?heijn|\bah\b|ah to go|\bah\s?\d|jumbo|lidl|aldi|\bplus\b|\bdirk\b|\bspar\b|picnic|crisp|vomar|\bcoop\b|dekamarkt|hoogvliet|poiesz|jan linders|nettorama|\bboni\b|\bdeen\b|ekoplaza|marqt|\bodin\b|amazing oriental|\btoko\b|slager|slagerij|groente|groenteboer|visboer|vishandel|kaashandel|\bmarkt\b|weekmarkt|supermarkt|supermarket|\bflink\b|getir|gorillas|tanger|\bsabbah\b|bakkerij|\bbakker\b|broodje?s?zaak|bakery/i,"groceries"],
   [/thuisbezorgd|takeaway\.com|uber ?eats|deliveroo|too ?good ?to ?go|pizza|pizzeria|domino|mcdonald|mc donald|burger king|\bkfc\b|subway|new york pizza|papa john|febo|smullers|starbucks|bagels|coffee|koffie|caf[eé]\b|cafeteria|cafetaria|restaurant|eetcaf[eé]|brasserie|bistro|lunchroom|lunch|snack|frituur|friet|patat|shoarma|shawarma|kebab|d[oö]ner|sushi|\bpok[eé]\b|\bwok\b|ramen|noodle|thai|indian|grill|burger|taco|burrito|five guys|wagamama|vapiano|la place|\bkiosk\b|selecta|vending|automaat|canteen|kantine|mensa|campus|metaforum|auditorium|\bdrinks?\b|bubble ?tea|ijssalon|gelato|ice ?cream/i,"eatingout"],
@@ -32,7 +34,7 @@ const SAVINGS_HINT = /spaarrekening|direct sparen|eigen rekening|spaarrek|kwarta
 
 /* ---------------- state ---------------- */
 let S = load();
-function blank(){ return {schema:2, tx:[], cats:DEFAULT_CATS.map(c=>({...c})), budget:45, monthGoal:0, catGoals:{}, memory:{}, ownIbans:[], ownNames:[]}; }
+function blank(){ return {schema:3, tx:[], cats:DEFAULT_CATS.map(c=>({...c})), budget:45, monthGoal:0, catGoals:{}, memory:{}, ownIbans:[], ownNames:[]}; }
 function load(){
   try{
     const raw = localStorage.getItem(KEY);
@@ -45,6 +47,11 @@ function load(){
         s.cats.splice(i<0?s.cats.length:i, 0, {id:"rent", name:"Rent & bills", color:"#9333EA", fixed:true});
       }
       if(!s.cats.some(c=>c.id==="other")) s.cats.push({id:"other",name:"Other",color:"#6B7280"});
+      if(!(p.schema>=3) && !s.cats.some(c=>c.id==="tikkie")){
+        const i = s.cats.findIndex(c=>c.id==="rent"||c.id==="other");
+        s.cats.splice(i<0?s.cats.length:i, 0, {id:"tikkie", name:"Tikkie", color:"#0EA5E9"});
+        s.migrateTikkie = true;
+      }
       if(typeof p.budget==="number") s.budget = p.budget;
       if(typeof p.monthGoal==="number") s.monthGoal = p.monthGoal;
       if(p.catGoals && typeof p.catGoals==="object") for(const k in p.catGoals){ if(+p.catGoals[k]>0) s.catGoals[k] = +p.catGoals[k]; }
@@ -54,6 +61,11 @@ function load(){
       if(Array.isArray(p.tx)) s.tx = p.tx.filter(t=>t && t.date && isFinite(t.amount)).map(t=>({
         id:t.id||uid(), date:t.date, time:t.time||"", amount:+t.amount, where:t.where||"", cat:t.cat||"other", note:t.note||"", src:t.src||"manual"
       }));
+      if(s.migrateTikkie){
+        // Tikkies you paid -> Tikkie; paybacks that weren't linked to a purchase -> Tikkie
+        for(const t of s.tx){ if(/^Tikkie\b/i.test(t.where) && (t.amount>0 || t.cat==="other")) t.cat = "tikkie"; }
+        delete s.migrateTikkie;
+      }
       return s;
     }
   }catch(e){}
@@ -865,7 +877,7 @@ async function handleImportFile(file){
     if(r.out || r.internal || r.catGiven) continue;
     const g = guessCat(r.hint||"", "");
     const m = matchPayback(r, pool);
-    r.cat = g!=="other" ? g : (m && r.tikkie ? m.cat : "other");
+    r.cat = g!=="other" ? g : (m && r.tikkie ? m.cat : (r.tikkie && S.cats.some(c=>c.id==="tikkie") ? "tikkie" : "other"));
     if(m && r.tikkie) r.note = (r.note ? r.note+" · " : "")+"for "+m.where+" ("+shortDate(parseYmd(m.date))+")";
   }
   review.forEach(setDefaultTick);
@@ -1183,4 +1195,5 @@ document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) refresh
 
 if("serviceWorker" in navigator && location.protocol==="https:"){ navigator.serviceWorker.register("sw.js").catch(()=>{}); }
 
+save(); // keeps any one-time upgrade of your data (e.g. the new Tikkie category)
 go("overview");
