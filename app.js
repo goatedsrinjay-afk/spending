@@ -1,7 +1,7 @@
 "use strict";
 /* Spending — simple personal spending tracker. All data stays in this browser (localStorage). */
 
-const VERSION = "1.4.0";
+const VERSION = "1.4.1";
 const KEY = "spending.v1";
 const COLORS = ["#0F766E","#2563EB","#D97706","#7C3AED","#DB2777","#059669","#DC2626","#0891B2","#6B7280","#65A30D","#9333EA","#EA580C"];
 const DEFAULT_CATS = [
@@ -645,12 +645,14 @@ function rowsToTx(rows){
       const rawName = iName>=0 ? r[iName] : note;
       const text = rawName+" "+note;
       const cpKey = iCp>=0 ? ownKey(r[iCp]) : "";
-      const internal = (!!cpKey && ownSet.has(cpKey)) || SAVINGS_HINT.test(text);
+      let internal = false, why = "";
+      if(cpKey && ownSet.has(cpKey)){ internal = true; why = (out ? "sent to" : "came from")+" your own account …"+cpKey.slice(-4); }
+      else if((!cpKey || ownSet.size<2) && SAVINGS_HINT.test(note || rawName)){ internal = true; why = "the description mentions savings"; }
       const tikkie = /tikkie/i.test(text);
       let where = cleanWhere(rawName) || cleanWhere(note) || "Unknown";
       if(tikkie){ const f = String(note||rawName).match(/\bVan\s+([^,\/]+?)(?:,|\s+NL\d{2}|\/|$)/i); where = "Tikkie"+(f?" · "+cleanWhere(f[1]):""); }
       return {date:d.date, time, amount:Math.abs(a), where, note:"", out: out && (tikkie || !INCOME_HINT.test(text)),
-        internal, tikkie: tikkie && !out, cpKey, acc: iOwn>=0 ? ownKey(r[iOwn]) : "", card: !cpKey, plain: !!cpKey && !tikkie};
+        internal, why, tikkie: tikkie && !out, cpKey, acc: iOwn>=0 ? ownKey(r[iOwn]) : "", card: !cpKey, plain: !!cpKey && !tikkie};
     }).filter(Boolean);
   }
   // headerless: guess columns
@@ -719,11 +721,16 @@ function abnInfo(raw){
 }
 function abnToItems(list){
   list = list.filter(x=>x && isFinite(x.amount) && x.amount!==0 && parseDateCell(x.date));
-  const ownSet = new Set([...list.map(x=>ownKey(x.acc)), ...S.ownIbans].filter(Boolean));
+  const fileAccs = new Set(list.map(x=>ownKey(x.acc)).filter(Boolean));
+  const ownSet = new Set([...fileAccs, ...S.ownIbans].filter(Boolean));
   const items = list.map(x=>{
     const info = abnInfo(x.desc), out = x.amount<0, d = parseDateCell(x.date);
     const cpKey = ownKey(info.iban);
-    const internal = (!!cpKey && ownSet.has(cpKey)) || (!info.card && SAVINGS_HINT.test(info.flat));
+    let internal = false, why = "";
+    if(cpKey && ownSet.has(cpKey)){ internal = true; why = (out ? "sent to" : "came from")+" your own account …"+cpKey.slice(-4); }
+    // only trust words like "sparen" in the payment note, and only when the account number can't decide
+    else if(!info.card && !info.tikkie && (!cpKey || fileAccs.size<2) && SAVINGS_HINT.test(info.remi+" "+(cpKey?"":info.name))){
+      internal = true; why = "the description mentions savings"; }
     let where, note = "";
     if(info.tikkie && !out) where = "Tikkie · "+(cleanWhere(info.friend) || "a friend");
     else if(info.tikkie) where = "Tikkie · "+(cleanWhere(info.what) || cleanWhere(info.name) || "payment");
@@ -732,7 +739,7 @@ function abnToItems(list){
     else if(!info.card && info.remi) note = cleanWhere(info.remi).slice(0,60);
     if(/^Cash withdrawal/.test(info.name)) where = info.name.replace(/ · (.*)$/, (m,p)=>" · "+cleanWhere(p));
     const plain = !info.card && !info.tikkie && /overboeking/i.test(info.flat);
-    return {date:d.date, time:info.time||d.time, amount:Math.abs(x.amount), out, where, note, internal, plain,
+    return {date:d.date, time:info.time||d.time, amount:Math.abs(x.amount), out, where, note, internal, why, plain, tk: info.tikkie,
       tikkie: info.tikkie && !out, cpKey, acc: ownKey(x.acc), card: info.card, hint: info.tikkie ? info.what : info.remi};
   });
   // money moving between two of your own accounts shows up twice: -X on one, +X on the other.
@@ -742,10 +749,13 @@ function abnToItems(list){
     const a = items[i]; if(a.internal || a.card || !a.acc) continue;
     for(let j=0;j<items.length;j++){
       const b = items[j];
-      if(i===j || b.internal || b.card || !b.acc || b.acc===a.acc || b.out===a.out || Math.abs(b.amount-a.amount)>0.004) continue;
+      if(i===j || b.internal || b.card || b.tk || a.tk || !b.acc || b.acc===a.acc || b.out===a.out || Math.abs(b.amount-a.amount)>0.004) continue;
       if((a.cpKey && a.cpKey!==b.acc) || (b.cpKey && b.cpKey!==a.acc)) continue;
       if(Math.abs(parseYmd(a.date)-parseYmd(b.date)) > 2*86400000) continue;
-      a.internal = b.internal = true; break;
+      a.internal = b.internal = true;
+      a.why = "matches "+(b.out?"−":"+")+eur(b.amount)+" on your other account …"+b.acc.slice(-4);
+      b.why = "matches "+(a.out?"−":"+")+eur(a.amount)+" on your other account …"+a.acc.slice(-4);
+      break;
     }
   }
   return items;
@@ -865,7 +875,7 @@ function reviewTotals(){
 function renderReviewInfo(){
   const t = reviewTotals();
   $("revInfo").innerHTML = `${review.length} lines. Ticked: <b>${eur(t.spent)}</b> spent`+(t.back?` − <b>${eur(t.back)}</b> paid back`:"")+`.`+
-    (t.internal?`<br>${t.internal} transfer${t.internal===1?"":"s"} between your own accounts skipped (at the bottom).`:"")+
+    (t.internal?`<br>${t.internal} line${t.internal===1?"":"s"} skipped as moves between your own accounts (at the bottom, each with the reason). Tick any that are real spending.`:"")+
     (t.income?`<br>${t.income} other money-in line${t.income===1?"":"s"} unticked — tick one if it was a friend paying you back.`:"")+
     (t.dups?`<br>${t.dups} already in the app (unticked).`:"");
   $("revAdd").textContent = t.n ? `Add ${t.n} item${t.n===1?"":"s"}` : "Nothing ticked";
@@ -880,16 +890,16 @@ function renderReview(){
   const dir = {};
   review.forEach(r=>{ if(r.cpKey && r.plain){ (dir[r.cpKey] = dir[r.cpKey] || {i:0,o:0})[r.out?"o":"i"]++; } });
   review.forEach((r,i)=>{
-    if(r.internal && !shownHead){ shownHead = true; html += `<div class="dayhead"><span>Between your own accounts · skipped</span></div>`; }
+    if(r.internal && !shownHead){ shownHead = true; html += `<div class="dayhead skiphead"><span>Skipped as moves between your own accounts. Tick any that are really spending.</span></div>`; }
     const d=parseYmd(r.date).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"});
-    const tag = r.internal ? "own account" : r.dup ? "already added" : !r.out ? (r.tikkie ? "paid back by a friend" : "money in") : (cat(r.cat).fixed ? "fixed cost" : "");
+    const tag = r.internal ? "skipped: "+(r.why||"own account") : r.dup ? "already added" : !r.out ? (r.tikkie ? "paid back by a friend" : "money in") : (cat(r.cat).fixed ? "fixed cost" : "");
     const both = r.cpKey && dir[r.cpKey] && dir[r.cpKey].i && dir[r.cpKey].o;
     const ownBtn = (r.cpKey && r.plain && (r.internal || both)) ? `<button type="button" class="link sm" data-own="${i}">${r.internal ? "Not my own account" : "This is my own account"}</button>` : "";
-    html += `<div class="rv${r.dup||r.internal?" dup":""}">
-      <input type="checkbox" data-ri="${i}"${r.on?" checked":""}${r.internal?" disabled":""}>
+    html += `<div class="rv${(r.dup||r.internal)&&!r.on?" dup":""}">
+      <input type="checkbox" data-ri="${i}"${r.on?" checked":""}>
       <div style="min-width:0"><div class="w">${esc(r.where)}</div><div class="s">${esc(d)}${r.time?" · "+r.time:""}${tag?" · "+tag:""}${r.note?" · "+esc(r.note):""}</div></div>
       <div class="a${r.out?"":" in"}">${r.out?"":"+"}${eur(r.amount)}</div>
-      ${r.internal ? "" : `<select data-rc="${i}">${opts}</select>`}${ownBtn?`<div class="ownrow">${ownBtn}</div>`:""}</div>`;
+      ${r.internal && !r.on ? "" : `<select data-rc="${i}">${opts}</select>`}${ownBtn?`<div class="ownrow">${ownBtn}</div>`:""}</div>`;
   });
   $("revList").innerHTML = html;
   review.forEach((r,i)=>{ const s=$("revList").querySelector(`[data-rc="${i}"]`); if(s) s.value=S.cats.some(c=>c.id===r.cat)?r.cat:"other"; });
@@ -1057,7 +1067,8 @@ $("impBtn").addEventListener("click", ()=>{ $("impFile").value=""; $("impFile").
 $("impFile").addEventListener("change", ()=>{ const f=$("impFile").files[0]; $("impFile").value=""; if(f) handleImportFile(f); });
 $("revClose").addEventListener("click", ()=>$("review").classList.add("hidden"));
 $("revList").addEventListener("change", e=>{
-  const cb=e.target.closest("[data-ri]"); if(cb){ review[+cb.dataset.ri].on=cb.checked; renderReviewInfo(); return; }
+  const cb=e.target.closest("[data-ri]"); if(cb){ const r=review[+cb.dataset.ri]; r.on=cb.checked;
+    if(r.internal || r.dup){ if(r.on && r.out && r.cat==="other") r.cat=guessOutCat(r); renderReview(); } else renderReviewInfo(); return; }
   const sel=e.target.closest("[data-rc]"); if(sel){ review[+sel.dataset.rc].cat=sel.value; }
 });
 $("revList").addEventListener("click", e=>{
