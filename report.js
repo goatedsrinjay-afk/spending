@@ -165,7 +165,7 @@ async function buildReport(fromS, toS){
   section("Where the money went", "Day-to-day spending by category, with each category's share.");
   const cmx = Math.max(1, ...cats.map(r=>r.v));
   const catRow = (r) => {
-    ensure(9);
+    ensure(14);
     col(hexRgb(r.c.color),"fill"); doc.circle(M+1.6, y-1.2, 1.4, "F");
     font(9.5,"normal",RC.ink); text(r.c.name, M+5, y);
     const share = variable>0 ? Math.round(r.v/variable*100) : 0;
@@ -173,6 +173,16 @@ async function buildReport(fromS, toS){
     font(9.5,"bold",RC.ink); text(peur(r.v), PW-M, y, {align:"right"});
     col(RC.soft,"fill"); doc.rect(M+96, y-2.6, 56, 3, "F");
     col(hexRgb(r.c.color),"fill"); doc.rect(M+96, y-2.6, Math.max(0,r.v)/cmx*56, 3, "F");
+    // the main places behind this category
+    const pl = {}; for(const t of items){ if(t.cat!==r.c.id || t.amount<=0) continue; const k=t.where||"(no name)"; pl[k]=(pl[k]||0)+t.amount; }
+    const top = Object.entries(pl).sort((a,b)=>b[1]-a[1]).slice(0, r.c.id==="other"?5:3);
+    if(top.length){
+      y += 4.2; font(7.5,"normal",RC.muted);
+      const line = top.map(([k,v])=>`${k.length>26?k.slice(0,25)+"...":k} ${peur0(v)}`).join("  ·  ");
+      const lines = doc.splitTextToSize(pdfText(line), CW-6);
+      lines.slice(0,2).forEach((ln,i)=>{ doc.text(ln, M+5, y+i*3.6); });
+      y += (Math.min(lines.length,2)-1)*3.6;
+    }
     y += 7;
   };
   if(cats.length) cats.forEach(catRow); else { font(9,"normal",RC.muted); text("No day-to-day spending in this period.", M, y); y += 7; }

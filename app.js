@@ -1,7 +1,7 @@
 "use strict";
 /* Spending — simple personal spending tracker. All data stays in this browser (localStorage). */
 
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 const KEY = "spending.v1";
 const COLORS = ["#0F766E","#2563EB","#D97706","#7C3AED","#DB2777","#059669","#DC2626","#0891B2","#6B7280","#65A30D","#9333EA","#EA580C"];
 const DEFAULT_CATS = [
@@ -17,15 +17,15 @@ const DEFAULT_CATS = [
   {id:"other",      name:"Other",         color:"#6B7280"}
 ];
 const KEYWORDS = [
-  [/\bhuur\b|kamerhuur|\brent\b|verhuur|vastgoed|vesteda|trudo|woonbedrijf|woonstichting|sscw|holland2stay|xior|the social hub|student experience|servicekosten|energie|eneco|vattenfall|essent|greenchoice|budget energie|brabant water|gemeentelijke belasting|bsd|zorgverzekering|zilveren kruis|cz groep|menzis|vgz|\bonvz\b/i,"rent"],
-  [/albert ?heijn|\bah\b|ah to go|jumbo|lidl|aldi|\bplus\b|dirk|\bspar\b|picnic|crisp|vomar|coop|dekamarkt|hoogvliet|ekoplaza|toko|markt/i,"groceries"],
-  [/thuisbezorgd|uber ?eats|deliveroo|pizza|domino|mcdonald|burger king|kfc|subway|new york pizza|febo|starbucks|coffee|koffie|caf[eé]|bakker|restaurant|snack|kebab|d[oö]ner|sushi|lunch|campus/i,"eatingout"],
-  [/\bbar\b|kroeg|club|bioscoop|pathe|path[eé]|cinema|ticket|eventbrite|borrel|stratumseind|bowling|escape/i,"goingout"],
-  [/spotify|netflix|youtube|disney|vodafone|t-mobile|odido|ziggo|\bkpn\b|lebara|simyo|ben\b|apple\.com|icloud|google|prime video|hbo|videoland|basic-fit|basic fit|gym|sportcentrum/i,"subs"],
-  [/etos|kruidvat|apotheek|pharmac|trekpleister|kapper|barber|hairdress|da drogist/i,"personal"],
-  [/action|hema|ikea|blokker|xenos|gamma|praxis|karwei|bol\.com|amazon|wibra|primark|zeeman/i,"household"],
-  [/tu\/e|tue|studystore|boekhandel|bookstore|printing|copy|studie/i,"study"],
-  [/\bns\b|ns groep|ov-chip|ovpay|hermes|arriva|connexxion|swapfiets|bike|fiets|shell|esso|tinq/i,"transport"]
+  [/\bhuur\b|kamerhuur|\brent\b|verhuur|vastgoed|vesteda|trudo|woonbedrijf|woonstichting|sscw|holland2stay|xior|the social hub|student experience|servicekosten|eneco|vattenfall|essent|greenchoice|budget energie|energiedirect|brabant water|gemeentelijke belasting|\bbsd\b|waterschap|zorgverzekering|zilveren kruis|cz groep|\bcz\b|menzis|\bvgz\b|\bonvz\b|\bdsw\b|interpolis|\bfbto\b/i,"rent"],
+  [/albert ?heijn|\bah\b|ah to go|\bah\s?\d|jumbo|lidl|aldi|\bplus\b|\bdirk\b|\bspar\b|picnic|crisp|vomar|\bcoop\b|dekamarkt|hoogvliet|poiesz|jan linders|nettorama|\bboni\b|\bdeen\b|ekoplaza|marqt|\bodin\b|amazing oriental|\btoko\b|slager|slagerij|groente|groenteboer|visboer|vishandel|kaashandel|\bmarkt\b|weekmarkt|supermarkt|supermarket|\bflink\b|getir|gorillas|tanger|\bsabbah\b|bakkerij|\bbakker\b|broodje?s?zaak|bakery/i,"groceries"],
+  [/thuisbezorgd|takeaway\.com|uber ?eats|deliveroo|too ?good ?to ?go|pizza|pizzeria|domino|mcdonald|mc donald|burger king|\bkfc\b|subway|new york pizza|papa john|febo|smullers|starbucks|bagels|coffee|koffie|caf[eé]\b|cafeteria|cafetaria|restaurant|eetcaf[eé]|brasserie|bistro|lunchroom|lunch|snack|frituur|friet|patat|shoarma|shawarma|kebab|d[oö]ner|sushi|\bpok[eé]\b|\bwok\b|ramen|noodle|thai|indian|grill|burger|taco|burrito|five guys|wagamama|vapiano|la place|\bkiosk\b|selecta|vending|automaat|canteen|kantine|mensa|campus|metaforum|auditorium|\bdrinks?\b|bubble ?tea|ijssalon|gelato|ice ?cream/i,"eatingout"],
+  [/\bbar\b|kroeg|\bpub\b|\bclub\b|disco|bioscoop|path[eé]|cinema|vue\b|ticket|eventbrite|paylogic|ticketmaster|borrel|stratumseind|bowling|escape|karaoke|biljart|poolcafe|festival|concert|museum|theater|theatre|effenaar|dynamo|\bpsv\b|klimhal|lasergame/i,"goingout"],
+  [/spotify|netflix|youtube|disney|vodafone|t-mobile|\bodido\b|ziggo|\bkpn\b|lebara|simyo|\bben\b|youfone|hollandsnieuwe|tele2|apple\.com|itunes|icloud|google play|google \*|google one|prime video|amazon prime|\bhbo\b|max\.com|videoland|nlziet|basic-?fit|\bgym\b|sportcentrum|fitness|sportschool|playstation|\bsteam\b|nintendo|xbox|chatgpt|openai|adobe|microsoft|notion|duolingo|patreon|twitch/i,"subs"],
+  [/etos|kruidvat|apotheek|pharmac|trekpleister|da drogist|holland ?& ?barrett|\bdrogist|kapper|barber|hairdress|kapsalon|tandarts|huisarts|fysio|optiek|pearle|hans anders|specsavers|lush|rituals|douglas|ici paris/i,"personal"],
+  [/\baction\b|hema|ikea|blokker|xenos|flying tiger|kwantum|gamma|praxis|karwei|hornbach|bol\.com|coolblue|mediamarkt|amazon|aliexpress|temu|shein|wibra|primark|zeeman|h ?& ?m\b|\bzara\b|uniqlo|c ?& ?a\b|decathlon|zalando|jd sports|foot locker|snipes|kruitbosch|bever|intertoys|marktplaats|vinted|wasserette|laundry|wasmachine/i,"household"],
+  [/tu\/e|\btue\b|studystore|studieboeken|boekhandel|bookstore|bruna|printing|print|copy|kopie|studie|university|universiteit|duo\b.*(college|lesgeld)|collegegeld|studielink|canvas|pearson|springer|elsevier/i,"study"],
+  [/\bns\b|ns groep|ns reizigers|9292|ov-?chip|ovpay|hermes|arriva|qbuzz|connexxion|\bret\b|\bgvb\b|\bhtm\b|flixbus|swapfiets|felyx|\bcheck\b|go ?sharing|\buber\b|\bbolt\b|\bshell\b|\besso\b|\bbp\b|tinq|tango|texaco|parkeren|parking|q-?park|anwb|fietsenmaker|fietshandel|bike ?totaal/i,"transport"]
 ];
 const INCOME_HINT = /salaris|salary|loon|duo\b|toeslag|belastingdienst|terugbetaling|refund|retour|teruggave|storting|deposit|ontvangen|top.?up|rente|interest/i;
 const SAVINGS_HINT = /spaarrekening|direct sparen|eigen rekening|spaarrek|kwartaalsparen|savings account|oranje spaarrekening|vrij sparen|\bsparen\b|spaarpot|naar spaar|van spaar/i;
@@ -98,12 +98,12 @@ function round2(n){ return Math.round(n*100)/100; }
 function whereKey(s){ return String(s||"").toLowerCase().replace(/\d+/g,"").replace(/[^a-zÀ-ɏ ]/g," ").replace(/\s+/g," ").trim(); }
 function guessCat(where, note){
   const k = whereKey(where);
-  if(k && S.memory[k] && S.cats.some(c=>c.id===S.memory[k])) return S.memory[k];
+  if(k && S.memory[k] && S.memory[k]!=="other" && S.cats.some(c=>c.id===S.memory[k])) return S.memory[k];
   const text = (where||"")+" "+(note||"");
   for(const [re,id] of KEYWORDS){ if(re.test(text) && S.cats.some(c=>c.id===id)) return id; }
   return "other";
 }
-function remember(where, catId){ const k=whereKey(where); if(k){ S.memory[k]=catId; } }
+function remember(where, catId){ const k=whereKey(where); if(!k) return; if(catId==="other") delete S.memory[k]; else S.memory[k]=catId; }
 
 function toast(msg){
   const t=$("toast"); t.textContent=msg; t.classList.add("show");
@@ -218,6 +218,7 @@ function renderOverview(){
   const prevMon = addDays(mon,-7), prevSun = addDays(mon,-1);
   const dayIdx = (t.getDay()+6)%7;
   $("ov-empty").classList.toggle("hidden", S.tx.length>0);
+  renderOtherBanners();
 
   // week header
   $("wkLabel").textContent = weekLabel(weekOffset);
@@ -290,7 +291,7 @@ function renderOverview(){
   $("ov-cats").innerHTML = rows.length ? rows.map(r=>{
     const d=r.a-r.p, cls=Math.abs(d)<0.005?"same":d>0?"up":"down";
     const goal = r.g>0 ? ` · <span class="${r.a>r.g?"over-txt":""}">goal ${eur0(r.g)}, ${r.a>r.g ? eur(r.a-r.g)+" over" : eur(r.g-r.a)+" left"}</span>` : "";
-    return `<div class="catrow"><div class="top2"><span><i class="dot" style="background:${r.c.color}"></i>${esc(r.c.name)}</span><b class="nums">${eur(r.a)}</b></div>
+    return `<div class="catrow" data-catgo="${esc(r.c.id)}"><div class="top2"><span><i class="dot" style="background:${r.c.color}"></i>${esc(r.c.name)}</span><b class="nums">${eur(r.a)}</b></div>
       <div class="pair"><div class="c${r.g>0&&r.a>r.g?" overbar":""}" style="width:${w(r.a)}%"></div><div class="p" style="width:${w(r.p)}%"></div>${r.g>0?`<i class="goaltick" style="left:${w(r.g)}%"></i>`:""}</div>
       <div class="small muted cmpline">week before ${eur(r.p)} <span class="delta ${cls}" style="display:inline">${Math.abs(d)<0.005?"(same)":(d>0?"+":"−")+eur(Math.abs(d))}</span>${goal}</div></div>`;
   }).join("") + `<div class="legend"><span><i class="sw cur"></i>${weekLabel(weekOffset)}</span><span><i class="sw prev"></i>Week before</span></div>`
@@ -329,6 +330,7 @@ function dayGroups(list){
 /* ---------------- trends ---------------- */
 const MONTHS_SHOWN = 12;
 function renderTrends(){
+  renderOtherBanners();
   const t = today(), curMon = monday(t), todayS = ymd(t), f = firstDate();
   const cw = completeWeeks(), cm = completeMonths();
   const wt = cw.map(w=>w.total), mt = cm.map(m=>m.total);
@@ -405,7 +407,7 @@ function renderTrends(){
         <span class="msub">${d===null?"":`<span class="delta ${Math.abs(d)<0.005?"same":d>0?"up":"down"}" style="display:inline">${d>=0?"+":"−"}${eur0(Math.abs(d))} vs ${prev.start.toLocaleDateString("en-GB",{month:"short"})}</span>`}${mg>0&&!m.cur?` · <span class="${m.total>mg?"over-txt":"ok-txt"}">${m.total>mg?"over goal":"within goal"}</span>`:""}</span>
       </summary>
       <div class="mdetail">
-        ${cats.map(r=>`<div class="mcat"><span><i class="dot" style="background:${r.c.color}"></i>${esc(r.c.name)}</span><span class="v">${eur(r.v)}</span><div class="bar"><div style="width:${Math.max(0,r.v)/cmx*100}%;background:${r.c.color}"></div></div></div>`).join("") || `<p class="muted small">No day-to-day spending.</p>`}
+        ${cats.map(r=>`<div class="mcat" data-catgo="${esc(r.c.id)}"><span><i class="dot" style="background:${r.c.color}"></i>${esc(r.c.name)}</span><span class="v">${eur(r.v)}</span><div class="bar"><div style="width:${Math.max(0,r.v)/cmx*100}%;background:${r.c.color}"></div></div></div>`).join("") || `<p class="muted small">No day-to-day spending.</p>`}
         <div class="small muted note">${n} item${n===1?"":"s"} · about ${eur(m.total/Math.max(1,wks))} a week${m.fixed>0?` · plus ${eur(m.fixed)} rent &amp; bills`:""}${m.back>0?` · ${eur(m.back)} paid back by friends`:""}</div>
         ${top.length?`<div class="lbl" style="margin-top:8px">Top places</div>`+top.map(([k,v])=>`<div class="place"><span class="n">${esc(k)} <span class="muted small">· ${v.n}×</span></span><span class="v">${eur(v.s)}</span></div>`).join(""):""}
       </div></details>`;
@@ -432,7 +434,7 @@ function renderTrends(){
   }).filter(r=>Math.abs(r.v)>0.004 || r.g>0).sort((a,b)=>b.v-a.v);
   const cmx = Math.max(1,...crow.flatMap(r=>[r.v,r.g]));
   $("tr-cats").innerHTML = !cw.length ? `<p class="muted small">Shows after your first full week.</p>` : crow.map(r=>
-    `<div class="mcat"><span><i class="dot" style="background:${r.c.color}"></i>${esc(r.c.name)}</span><span class="v${r.g>0&&r.v>r.g?" over-txt":""}">${eur(r.v)}${r.g>0?` <span class="muted small">/ ${eur0(r.g)}</span>`:""}</span>
+    `<div class="mcat" data-catgo="${esc(r.c.id)}"><span><i class="dot" style="background:${r.c.color}"></i>${esc(r.c.name)}</span><span class="v${r.g>0&&r.v>r.g?" over-txt":""}">${eur(r.v)}${r.g>0?` <span class="muted small">/ ${eur0(r.g)}</span>`:""}</span>
       <div class="bar"><div style="width:${Math.max(0,r.v)/cmx*100}%;background:${r.c.color}"></div>${r.g>0?`<i class="goaltick" style="left:${r.g/cmx*100}%"></i>`:""}</div></div>`).join("");
 }
 function sorted(list){ return list.slice().sort((a,b)=> (b.date+(b.time||"")).localeCompare(a.date+(a.time||"")) ); }
@@ -469,6 +471,7 @@ function renderList(){
   const total = list.reduce((s,t)=>s+t.amount,0);
   const back = list.reduce((s,t)=>s+(t.amount<0?-t.amount:0),0);
   const fixed = list.reduce((s,t)=>s+(t.amount>0&&isFixed(t)?t.amount:0),0);
+  $("ls-sort").classList.toggle("hidden", cf!=="other" || !S.tx.some(t=>t.cat==="other"));
   $("ls-count").textContent = list.length+" item"+(list.length===1?"":"s")+(fixed>0?" · incl. "+eur0(fixed)+" fixed":"")+(back>0?" · "+eur(back)+" paid back":"");
   $("ls-total").textContent = eur(total);
   if(!list.length){ $("ls-list").innerHTML = `<div class="empty">Nothing here.</div>`; return; }
@@ -906,6 +909,80 @@ function commitReview(){
   toast(`Added ${n} item${n===1?"":"s"} · ${eur(spent)} spent`+(back?` · ${eur(back)} paid back`:""));
 }
 
+/* ---------------- sort out "Other" ---------------- */
+// Groups everything in "Other" by place, so one choice moves every purchase there and is remembered for future imports.
+const REMOVE = "__remove";
+let sortGroups = [];
+function otherStats(){
+  const all = S.tx.filter(t=>t.amount>0 && !isFixed(t));
+  const tot = all.reduce((s,t)=>s+t.amount,0), oth = all.filter(t=>t.cat==="other");
+  return {n:oth.length, sum:oth.reduce((s,t)=>s+t.amount,0), share: tot>0 ? oth.reduce((s,t)=>s+t.amount,0)/tot : 0};
+}
+function renderOtherBanners(){
+  const o = otherStats(), show = o.n>=3 && o.share>=0.1;
+  document.querySelectorAll("[data-otherbanner]").forEach(el=>{
+    el.classList.toggle("hidden", !show);
+    if(show) el.querySelector("[data-otherbanner-text]").innerHTML =
+      `<b>${eur(o.sum)} (${Math.round(o.share*100)}%)</b> of your spending is under <b>Other</b>: ${o.n} purchases the app didn't recognise. Tell it what they are, place by place. It remembers for next time.`;
+  });
+}
+function openSorter(){
+  const map = {};
+  for(const t of S.tx){
+    if(t.cat!=="other") continue;
+    const k = whereKey(t.where) || ("~"+(t.where||"?"));
+    (map[k] = map[k] || {key:k, items:[], names:{}}).items.push(t);
+    map[k].names[t.where||"(no name)"] = (map[k].names[t.where||"(no name)"]||0)+1;
+  }
+  sortGroups = Object.values(map).map(g=>{
+    const name = Object.entries(g.names).sort((a,b)=>b[1]-a[1])[0][0];
+    const spent = g.items.filter(t=>t.amount>0).reduce((s,t)=>s+t.amount,0), back = g.items.filter(t=>t.amount<0).reduce((s,t)=>s-t.amount,0);
+    const sugg = guessCat(name, g.items.map(t=>t.note).join(" "));
+    return {...g, name, spent, back, sugg, choice: sugg};
+  }).sort((a,b)=>(b.spent+b.back)-(a.spent+a.back));
+  renderSorter();
+  $("sorter").classList.remove("hidden");
+}
+function renderSorter(){
+  const n = sortGroups.reduce((s,g)=>s+g.items.length,0), sum = sortGroups.reduce((s,g)=>s+g.spent,0);
+  const sug = sortGroups.filter(g=>g.sugg!=="other").length;
+  $("sortInfo").innerHTML = !sortGroups.length ? `Nothing left in Other. 🎉` :
+    `${n} purchases (${eur(sum)}) at ${sortGroups.length} places. Pick what each place is. All its purchases move, and future imports use it too. Tap a place to see its purchases.`+
+    (sug ? `<br><b>${sug}</b> place${sug===1?"":"s"} already have a suggestion (marked "suggested").` : "")+
+    `<br><span class="muted">Not spending at all, like money moved to your own savings? Choose "Not spending: remove".</span>`;
+  const opts = S.cats.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}${c.fixed?" (fixed)":""}</option>`).join("") + `<option value="${REMOVE}">Not spending: remove</option>`;
+  $("sortList").innerHTML = sortGroups.map((g,i)=>`<div class="sg${g.choice!=="other"?" set":""}">
+      <details><summary><span class="sgn">${esc(g.name)}</span><span class="sga">${eur(g.spent)}${g.back?` <span class="ok-txt small">+${eur(g.back)}</span>`:""}</span>
+        <span class="sgs">${g.items.length} purchase${g.items.length===1?"":"s"}${g.sugg!=="other"?` · <span class="ok-txt">suggested: ${esc(cat(g.sugg).name)}</span>`:""}</span></summary>
+        ${sorted(g.items).map(t=>`<div class="sgi"><span>${esc(parseYmd(t.date).toLocaleDateString("en-GB",{weekday:"short", day:"numeric", month:"short"}))}${t.time?" · "+t.time:""}${t.note?" · "+esc(t.note):""}</span><span>${t.amount<0?"+":""}${eur(Math.abs(t.amount))}</span></div>`).join("")}
+      </details>
+      <select data-sg="${i}">${opts}</select></div>`).join("");
+  sortGroups.forEach((g,i)=>{ const el=$("sortList").querySelector(`[data-sg="${i}"]`); if(el) el.value = g.choice; });
+  const ch = sortGroups.filter(g=>g.choice!=="other").length;
+  $("sortSave").textContent = ch ? `Save ${ch} place${ch===1?"":"s"}` : "Close";
+}
+async function saveSorter(){
+  const moves = sortGroups.filter(g=>g.choice!=="other" && g.choice!==REMOVE);
+  const removes = sortGroups.filter(g=>g.choice===REMOVE);
+  if(removes.length){
+    const n = removes.reduce((s,g)=>s+g.items.length,0);
+    const ok = await confirmBox(`Remove ${n} line${n===1?"":"s"} at ${removes.map(g=>g.name).slice(0,3).join(", ")}${removes.length>3?"…":""}? They won't count as spending any more.`, "Remove");
+    if(!ok) return;
+    const ids = new Set(removes.flatMap(g=>g.items.map(t=>t.id)));
+    S.tx = S.tx.filter(t=>!ids.has(t.id));
+  }
+  for(const g of moves){ for(const t of g.items) t.cat = g.choice; remember(g.name, g.choice); for(const nm of Object.keys(g.names)) remember(nm, g.choice); }
+  save(); $("sorter").classList.add("hidden"); refresh();
+  const moved = moves.reduce((s,g)=>s+g.items.length,0);
+  if(moves.length || removes.length) toast(`Sorted ${moved} purchase${moved===1?"":"s"}`+(removes.length?` · removed ${removes.reduce((s,g)=>s+g.items.length,0)}`:""));
+}
+function showCategory(id){
+  period = "all";
+  document.querySelectorAll("#periodChips .chip").forEach(c=>c.classList.toggle("on", c.dataset.p==="all"));
+  $("q").value = "";
+  go("list"); $("catFilter").value = id; renderList();
+}
+
 /* ---------------- settings ---------------- */
 function renderSettings(){
   $("budget").value = S.budget||"";
@@ -948,6 +1025,8 @@ function refresh(){
 /* ---------------- events ---------------- */
 document.addEventListener("click", e=>{
   const g = e.target.closest("[data-go]"); if(g){ go(g.dataset.go); return; }
+  const so = e.target.closest("[data-opensorter]"); if(so){ openSorter(); return; }
+  const cg = e.target.closest("[data-catgo]"); if(cg && !e.target.closest("summary")){ showCategory(cg.dataset.catgo); return; }
   const wr = e.target.closest("[data-woff]"); if(wr){ weekOffset=+wr.dataset.woff; pick.days=null; go("overview"); return; }
   const row = e.target.closest(".tx[data-id]"); if(row){ const t=S.tx.find(x=>x.id===row.dataset.id); if(t) openSheet(t); return; }
   const pc = e.target.closest("#periodChips .chip"); if(pc){ period=pc.dataset.p; document.querySelectorAll("#periodChips .chip").forEach(c=>c.classList.toggle("on",c===pc)); renderList(); return; }
@@ -995,6 +1074,11 @@ $("revList").addEventListener("click", e=>{
 $("revAll").addEventListener("click", ()=>{ review.forEach(r=>{ if(!r.internal && !r.dup && r.out) r.on=true; }); renderReview(); });
 $("revNone").addEventListener("click", ()=>{ review.forEach(r=>r.on=false); renderReview(); });
 $("revAdd").addEventListener("click", commitReview);
+$("sortClose").addEventListener("click", ()=>$("sorter").classList.add("hidden"));
+$("sortSave").addEventListener("click", saveSorter);
+$("sortList").addEventListener("change", e=>{ const el=e.target.closest("[data-sg]"); if(!el) return; sortGroups[+el.dataset.sg].choice = el.value;
+  el.closest(".sg").classList.toggle("set", el.value!=="other"); const ch = sortGroups.filter(g=>g.choice!=="other").length;
+  $("sortSave").textContent = ch ? `Save ${ch} place${ch===1?"":"s"}` : "Close"; });
 
 $("budget").addEventListener("change", ()=>{ S.budget = Math.max(0, parseAmount($("budget").value)||0); save(); toast(S.budget ? "Weekly goal: "+eur0(S.budget) : "Weekly goal removed"); });
 $("monthGoal").addEventListener("change", ()=>{ S.monthGoal = Math.max(0, parseAmount($("monthGoal").value)||0); save(); toast(S.monthGoal ? "Monthly goal: "+eur0(S.monthGoal) : "Monthly goal removed"); });

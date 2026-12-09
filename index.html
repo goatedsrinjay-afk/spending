@@ -35,6 +35,7 @@
         <button type="button" class="navbtn" id="wkNext" aria-label="Next week"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
       </div>
 
+      <div class="card banner hidden" data-otherbanner><div class="small" data-otherbanner-text></div><button class="btn" type="button" data-opensorter>Sort them out</button></div>
       <div id="wkBody">
         <div class="card">
           <div class="big" id="ov-week">€0,00</div>
@@ -83,6 +84,7 @@
 
     <!-- TRENDS -->
     <section id="v-trends" class="view hidden">
+      <div class="card banner hidden" data-otherbanner><div class="small" data-otherbanner-text></div><button class="btn" type="button" data-opensorter>Sort them out</button></div>
       <div class="card" id="reportCard">
         <div class="label">PDF report</div>
         <p class="small muted">A neat summary with charts, a month-by-month breakdown, categories and top places. No account numbers or bank details.</p>
@@ -136,6 +138,7 @@
         <button type="button" data-p="all" class="chip">All</button>
       </div>
       <select id="catFilter" class="select"></select>
+      <button class="btn ghost hidden" type="button" id="ls-sort" data-opensorter>Sort "Other" out by place</button>
       <div class="sumbar"><span id="ls-count"></span><b id="ls-total"></b></div>
       <div id="ls-list"></div>
     </section>
@@ -240,6 +243,16 @@
     <div class="row-between small"><button type="button" class="link" id="revAll">Tick all spending</button><button type="button" class="link" id="revNone">Untick all</button></div>
     <div id="revList" class="revlist"></div>
     <button class="btn" type="button" id="revAdd">Add</button>
+  </div>
+</div>
+
+<!-- Sort out "Other" -->
+<div id="sorter" class="sheet-bg hidden">
+  <div class="sheet tall">
+    <div class="sheet-head"><b>Sort out "Other"</b><button type="button" class="x" id="sortClose" aria-label="Close">×</button></div>
+    <div class="small" id="sortInfo"></div>
+    <div id="sortList" class="revlist"></div>
+    <button class="btn" type="button" id="sortSave">Save</button>
   </div>
 </div>
 
