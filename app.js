@@ -1,7 +1,7 @@
 "use strict";
 /* Spending — simple personal spending tracker. All data stays in this browser (localStorage). */
 
-const VERSION = "1.4.2";
+const VERSION = "1.4.3";
 const KEY = "spending.v1";
 const COLORS = ["#0F766E","#2563EB","#D97706","#7C3AED","#DB2777","#059669","#DC2626","#0891B2","#6B7280","#65A30D","#9333EA","#EA580C"];
 const DEFAULT_CATS = [
@@ -939,7 +939,26 @@ function otherStats(){
   const tot = all.reduce((s,t)=>s+t.amount,0), oth = all.filter(t=>t.cat==="other");
   return {n:oth.length, sum:oth.reduce((s,t)=>s+t.amount,0), share: tot>0 ? oth.reduce((s,t)=>s+t.amount,0)/tot : 0};
 }
+// past lines that are really transfers between your own accounts (names you've marked as yours)
+function ownLeftovers(){ return S.tx.filter(t=>t.amount>0 && !/^Cash withdrawal|^Tikkie/.test(t.where||"") && isOwnName(t.where)); }
+function renderOwnBanners(){
+  const l = ownLeftovers(), sum = l.reduce((s,t)=>s+t.amount,0);
+  const names = [...new Set(l.map(t=>t.where))].slice(0,3).join(", ");
+  document.querySelectorAll("[data-ownbanner]").forEach(el=>{
+    el.classList.toggle("hidden", !l.length);
+    if(l.length) el.querySelector("[data-ownbanner-text]").innerHTML =
+      `<b>${l.length} past transfer${l.length===1?"":"s"} (${eur(sum)})</b> to your own account${names?` (${esc(names)})`:""} still count as spending.`;
+  });
+}
+async function cleanOwnLeftovers(){
+  const l = ownLeftovers(); if(!l.length) return;
+  const ok = await confirmBox(`Remove ${l.length} past transfer${l.length===1?"":"s"} between your own accounts (${eur(l.reduce((s,t)=>s+t.amount,0))})? They're not spending.`, "Remove");
+  if(!ok) return;
+  const ids = new Set(l.map(t=>t.id)); S.tx = S.tx.filter(t=>!ids.has(t.id)); save(); refresh();
+  toast(`Removed ${l.length} transfer${l.length===1?"":"s"}`);
+}
 function renderOtherBanners(){
+  renderOwnBanners();
   const o = otherStats(), show = o.n>=3 && o.share>=0.1;
   document.querySelectorAll("[data-otherbanner]").forEach(el=>{
     el.classList.toggle("hidden", !show);
@@ -1050,6 +1069,7 @@ function refresh(){
 document.addEventListener("click", e=>{
   const g = e.target.closest("[data-go]"); if(g){ go(g.dataset.go); return; }
   const so = e.target.closest("[data-opensorter]"); if(so){ openSorter(); return; }
+  if(e.target.closest("[data-cleanown]")){ cleanOwnLeftovers(); return; }
   const cg = e.target.closest("[data-catgo]"); if(cg && !e.target.closest("summary")){ showCategory(cg.dataset.catgo); return; }
   const wr = e.target.closest("[data-woff]"); if(wr){ weekOffset=+wr.dataset.woff; pick.days=null; go("overview"); return; }
   const row = e.target.closest(".tx[data-id]"); if(row){ const t=S.tx.find(x=>x.id===row.dataset.id); if(t) openSheet(t); return; }
