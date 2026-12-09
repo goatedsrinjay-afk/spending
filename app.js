@@ -1,7 +1,7 @@
 "use strict";
 /* Spending — simple personal spending tracker. All data stays in this browser (localStorage). */
 
-const VERSION = "1.4.1";
+const VERSION = "1.4.2";
 const KEY = "spending.v1";
 const COLORS = ["#0F766E","#2563EB","#D97706","#7C3AED","#DB2777","#059669","#DC2626","#0891B2","#6B7280","#65A30D","#9333EA","#EA580C"];
 const DEFAULT_CATS = [
@@ -32,7 +32,7 @@ const SAVINGS_HINT = /spaarrekening|direct sparen|eigen rekening|spaarrek|kwarta
 
 /* ---------------- state ---------------- */
 let S = load();
-function blank(){ return {schema:2, tx:[], cats:DEFAULT_CATS.map(c=>({...c})), budget:45, monthGoal:0, catGoals:{}, memory:{}, ownIbans:[]}; }
+function blank(){ return {schema:2, tx:[], cats:DEFAULT_CATS.map(c=>({...c})), budget:45, monthGoal:0, catGoals:{}, memory:{}, ownIbans:[], ownNames:[]}; }
 function load(){
   try{
     const raw = localStorage.getItem(KEY);
@@ -50,6 +50,7 @@ function load(){
       if(p.catGoals && typeof p.catGoals==="object") for(const k in p.catGoals){ if(+p.catGoals[k]>0) s.catGoals[k] = +p.catGoals[k]; }
       if(p.memory && typeof p.memory==="object") s.memory = p.memory;
       if(Array.isArray(p.ownIbans)) s.ownIbans = p.ownIbans.filter(x=>typeof x==="string" && x);
+      if(Array.isArray(p.ownNames)) s.ownNames = p.ownNames.filter(x=>typeof x==="string" && x);
       if(Array.isArray(p.tx)) s.tx = p.tx.filter(t=>t && t.date && isFinite(t.amount)).map(t=>({
         id:t.id||uid(), date:t.date, time:t.time||"", amount:+t.amount, where:t.where||"", cat:t.cat||"other", note:t.note||"", src:t.src||"manual"
       }));
@@ -86,6 +87,12 @@ function sumRange(from, to, all){ // inclusive date strings; leaves out fixed co
 }
 function fixedRange(from, to){ let s=0; for(const t of S.tx){ if(t.date>=from && t.date<=to && isFixed(t)) s+=t.amount; } return s; }
 function paidBackRange(from, to){ let s=0; for(const t of S.tx){ if(t.date>=from && t.date<=to && t.amount<0) s-=t.amount; } return s; }
+// names you've confirmed as your own accounts (e.g. "S Kumar" on savings <-> payment transfers)
+const GENERIC_NAMES = new Set(["transfer","unknown","tikkie","payment","a friend",""]);
+function nameKey(w){ const k = whereKey(w); return GENERIC_NAMES.has(k) ? "" : k; }
+function isOwnName(w){ const k = nameKey(w); return !!k && S.ownNames.includes(k); }
+function addOwnName(w){ const k = nameKey(w); if(k && !S.ownNames.includes(k)) S.ownNames.push(k); }
+function dropOwnName(w){ const k = nameKey(w); S.ownNames = S.ownNames.filter(x=>x!==k); }
 function ownKey(x){
   let s = String(x??"").toUpperCase().replace(/[\s.]/g,"");
   if(/^[A-Z]{2}\d{2}[A-Z]{4}[0-9A-Z]+$/.test(s)) s = s.slice(8);
@@ -651,6 +658,7 @@ function rowsToTx(rows){
       const tikkie = /tikkie/i.test(text);
       let where = cleanWhere(rawName) || cleanWhere(note) || "Unknown";
       if(tikkie){ const f = String(note||rawName).match(/\bVan\s+([^,\/]+?)(?:,|\s+NL\d{2}|\/|$)/i); where = "Tikkie"+(f?" · "+cleanWhere(f[1]):""); }
+      if(!internal && cpKey && !tikkie && isOwnName(where)){ internal = true; why = (out ? "sent to " : "came from ")+where+", which you marked as your own account"; }
       return {date:d.date, time, amount:Math.abs(a), where, note:"", out: out && (tikkie || !INCOME_HINT.test(text)),
         internal, why, tikkie: tikkie && !out, cpKey, acc: iOwn>=0 ? ownKey(r[iOwn]) : "", card: !cpKey, plain: !!cpKey && !tikkie};
     }).filter(Boolean);
@@ -738,6 +746,7 @@ function abnToItems(list){
     if(info.tikkie) note = info.what.slice(0,60);
     else if(!info.card && info.remi) note = cleanWhere(info.remi).slice(0,60);
     if(/^Cash withdrawal/.test(info.name)) where = info.name.replace(/ · (.*)$/, (m,p)=>" · "+cleanWhere(p));
+    if(!internal && !info.card && !info.tikkie && isOwnName(where)){ internal = true; why = (out ? "sent to " : "came from ")+where+", which you marked as your own account"; }
     const plain = !info.card && !info.tikkie && /overboeking/i.test(info.flat);
     return {date:d.date, time:info.time||d.time, amount:Math.abs(x.amount), out, where, note, internal, why, plain, tk: info.tikkie,
       tikkie: info.tikkie && !out, cpKey, acc: ownKey(x.acc), card: info.card, hint: info.tikkie ? info.what : info.remi};
@@ -894,7 +903,8 @@ function renderReview(){
     const d=parseYmd(r.date).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"});
     const tag = r.internal ? "skipped: "+(r.why||"own account") : r.dup ? "already added" : !r.out ? (r.tikkie ? "paid back by a friend" : "money in") : (cat(r.cat).fixed ? "fixed cost" : "");
     const both = r.cpKey && dir[r.cpKey] && dir[r.cpKey].i && dir[r.cpKey].o;
-    const ownBtn = (r.cpKey && r.plain && (r.internal || both)) ? `<button type="button" class="link sm" data-own="${i}">${r.internal ? "Not my own account" : "This is my own account"}</button>` : "";
+    void both;
+    const ownBtn = (r.plain && (r.internal || !(r.out && cat(r.cat).fixed))) ? `<button type="button" class="link sm" data-own="${i}">${r.internal ? "Not my own account" : "This is my own account"}</button>` : "";
     html += `<div class="rv${(r.dup||r.internal)&&!r.on?" dup":""}">
       <input type="checkbox" data-ri="${i}"${r.on?" checked":""}>
       <div style="min-width:0"><div class="w">${esc(r.where)}</div><div class="s">${esc(d)}${r.time?" · "+r.time:""}${tag?" · "+tag:""}${r.note?" · "+esc(r.note):""}</div></div>
@@ -913,6 +923,7 @@ function commitReview(){
     n++; }
   // remember which accounts are yours, so later imports of just one account still skip transfers
   for(const r of review){ if(r.acc && !S.ownIbans.includes(r.acc)) S.ownIbans.push(r.acc); }
+  for(const r of review){ if(r.internal && !r.on && r.plain) addOwnName(r.where); }
   save(); $("review").classList.add("hidden"); review=[];
   refresh(); go("list");
   period="all"; document.querySelectorAll("#periodChips .chip").forEach(c=>c.classList.toggle("on",c.dataset.p==="all")); renderList();
@@ -947,7 +958,7 @@ function openSorter(){
   sortGroups = Object.values(map).map(g=>{
     const name = Object.entries(g.names).sort((a,b)=>b[1]-a[1])[0][0];
     const spent = g.items.filter(t=>t.amount>0).reduce((s,t)=>s+t.amount,0), back = g.items.filter(t=>t.amount<0).reduce((s,t)=>s-t.amount,0);
-    const sugg = guessCat(name, g.items.map(t=>t.note).join(" "));
+    const sugg = Object.keys(g.names).some(isOwnName) ? REMOVE : guessCat(name, g.items.map(t=>t.note).join(" "));
     return {...g, name, spent, back, sugg, choice: sugg};
   }).sort((a,b)=>(b.spent+b.back)-(a.spent+a.back));
   renderSorter();
@@ -956,6 +967,7 @@ function openSorter(){
 function renderSorter(){
   const n = sortGroups.reduce((s,g)=>s+g.items.length,0), sum = sortGroups.reduce((s,g)=>s+g.spent,0);
   const sug = sortGroups.filter(g=>g.sugg!=="other").length;
+  const sugText = g => g.sugg===REMOVE ? "suggested: not spending (your own account)" : "suggested: "+cat(g.sugg).name;
   $("sortInfo").innerHTML = !sortGroups.length ? `Nothing left in Other. 🎉` :
     `${n} purchases (${eur(sum)}) at ${sortGroups.length} places. Pick what each place is. All its purchases move, and future imports use it too. Tap a place to see its purchases.`+
     (sug ? `<br><b>${sug}</b> place${sug===1?"":"s"} already have a suggestion (marked "suggested").` : "")+
@@ -963,7 +975,7 @@ function renderSorter(){
   const opts = S.cats.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}${c.fixed?" (fixed)":""}</option>`).join("") + `<option value="${REMOVE}">Not spending: remove</option>`;
   $("sortList").innerHTML = sortGroups.map((g,i)=>`<div class="sg${g.choice!=="other"?" set":""}">
       <details><summary><span class="sgn">${esc(g.name)}</span><span class="sga">${eur(g.spent)}${g.back?` <span class="ok-txt small">+${eur(g.back)}</span>`:""}</span>
-        <span class="sgs">${g.items.length} purchase${g.items.length===1?"":"s"}${g.sugg!=="other"?` · <span class="ok-txt">suggested: ${esc(cat(g.sugg).name)}</span>`:""}</span></summary>
+        <span class="sgs">${g.items.length} purchase${g.items.length===1?"":"s"}${g.sugg!=="other"?` · <span class="ok-txt">${esc(sugText(g))}</span>`:""}</span></summary>
         ${sorted(g.items).map(t=>`<div class="sgi"><span>${esc(parseYmd(t.date).toLocaleDateString("en-GB",{weekday:"short", day:"numeric", month:"short"}))}${t.time?" · "+t.time:""}${t.note?" · "+esc(t.note):""}</span><span>${t.amount<0?"+":""}${eur(Math.abs(t.amount))}</span></div>`).join("")}
       </details>
       <select data-sg="${i}">${opts}</select></div>`).join("");
@@ -976,9 +988,10 @@ async function saveSorter(){
   const removes = sortGroups.filter(g=>g.choice===REMOVE);
   if(removes.length){
     const n = removes.reduce((s,g)=>s+g.items.length,0);
-    const ok = await confirmBox(`Remove ${n} line${n===1?"":"s"} at ${removes.map(g=>g.name).slice(0,3).join(", ")}${removes.length>3?"…":""}? They won't count as spending any more.`, "Remove");
+    const ok = await confirmBox(`Remove ${n} line${n===1?"":"s"} at ${removes.map(g=>g.name).slice(0,3).join(", ")}${removes.length>3?"…":""}? They won't count as spending, and future imports will skip transfers with ${removes.length===1?"this name":"these names"}.`, "Remove");
     if(!ok) return;
     const ids = new Set(removes.flatMap(g=>g.items.map(t=>t.id)));
+    for(const g of removes) for(const nm of Object.keys(g.names)) if(!/^Cash withdrawal|^Tikkie/.test(nm)) addOwnName(nm);
     S.tx = S.tx.filter(t=>!ids.has(t.id));
   }
   for(const g of moves){ for(const t of g.items) t.cat = g.choice; remember(g.name, g.choice); for(const nm of Object.keys(g.names)) remember(nm, g.choice); }
@@ -1006,6 +1019,7 @@ function renderSettings(){
   $("ownAcc").innerHTML = S.ownIbans.length
     ? `Your own accounts (money moved between them isn't counted): ` + S.ownIbans.map(k=>`<span class="acc">…${esc(k.slice(-4))}<button type="button" data-ownrm="${esc(k)}" aria-label="Forget">×</button></span>`).join(" ")
     : `No own accounts remembered yet. They're picked up when you import a bank file.`;
+  $("ownAcc").innerHTML += S.ownNames.length ? `<br>Names treated as your own accounts: ` + S.ownNames.map(k=>`<span class="acc">${esc(k.replace(/\b\w/g,c=>c.toUpperCase()))}<button type="button" data-ownnm="${esc(k)}" aria-label="Forget">×</button></span>`).join(" ") : "";
   $("ver").textContent = "Spending v"+VERSION+" · "+S.tx.length+" items stored on this phone";
 }
 function download(name, text, type){
@@ -1042,6 +1056,7 @@ document.addEventListener("click", e=>{
   const pc = e.target.closest("#periodChips .chip"); if(pc){ period=pc.dataset.p; document.querySelectorAll("#periodChips .chip").forEach(c=>c.classList.toggle("on",c===pc)); renderList(); return; }
   const fc = e.target.closest("#fCats .chip"); if(fc){ formCat=fc.dataset.c; renderFormCats(); return; }
   const fk = e.target.closest("#fKind .chip"); if(fk){ formKind=fk.dataset.k; renderFormKind(); return; }
+  const onm = e.target.closest("[data-ownnm]"); if(onm){ S.ownNames=S.ownNames.filter(k=>k!==onm.dataset.ownnm); save(); renderSettings(); return; }
   const orm = e.target.closest("[data-ownrm]"); if(orm){ S.ownIbans=S.ownIbans.filter(k=>k!==orm.dataset.ownrm); save(); renderSettings(); return; }
   const cd = e.target.closest("[data-cdel]"); if(cd){
     const id=cd.dataset.cdel, c=cat(id), n=S.tx.filter(t=>t.cat===id).length;
@@ -1073,11 +1088,13 @@ $("revList").addEventListener("change", e=>{
 });
 $("revList").addEventListener("click", e=>{
   const b=e.target.closest("[data-own]"); if(!b) return;
-  const r=review[+b.dataset.own], key=r.cpKey, makeOwn=!r.internal;
-  if(makeOwn){ if(!S.ownIbans.includes(key)) S.ownIbans.push(key); }
-  else S.ownIbans = S.ownIbans.filter(k=>k!==key);
+  const r=review[+b.dataset.own], key=r.cpKey, nk=nameKey(r.where), makeOwn=!r.internal;
+  if(makeOwn){ if(key && !S.ownIbans.includes(key)) S.ownIbans.push(key); addOwnName(r.where); }
+  else { if(key) S.ownIbans = S.ownIbans.filter(k=>k!==key); dropOwnName(r.where); }
   save();
-  review.forEach(x=>{ if(x.cpKey===key && x.plain){ x.internal = makeOwn; setDefaultTick(x); } });
+  review.forEach(x=>{ if(x.card || x.tk) return;
+    if((key && x.cpKey===key) || (nk && nameKey(x.where)===nk) || x===r){
+      x.internal = makeOwn; x.why = makeOwn ? "you marked "+r.where+" as your own account" : ""; setDefaultTick(x); } });
   review.sort((a,b)=> (a.internal-b.internal) || b.date.localeCompare(a.date) || (b.time||"").localeCompare(a.time||""));
   renderReview();
   toast(makeOwn ? "Marked as your own account · those transfers are skipped" : "No longer treated as your own account");
