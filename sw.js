@@ -1,5 +1,5 @@
 // Offline support: the app shell is cached; libraries for PDF/Excel import are cached after first use.
-const CACHE = "spending-v1.1.0";
+const CACHE = "spending-v1.2.0";
 const SHELL = ["./", "index.html", "style.css", "app.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {

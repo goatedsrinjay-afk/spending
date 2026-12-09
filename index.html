@@ -22,67 +22,97 @@
   </header>
 
   <main>
-    <!-- OVERVIEW -->
+    <!-- OVERVIEW: one week at a time, swipe to change week -->
     <section id="v-overview" class="view">
       <div id="ov-empty" class="empty hidden">
         <p><b>No spending yet.</b></p>
-        <p>Tap <b>+</b> to add a purchase, or go to <b>Import</b> to load a bank statement.</p>
+        <p>Tap <b>+</b> to add a purchase, or import a bank statement from <b>Settings</b>.</p>
       </div>
 
-      <div class="card">
-        <div class="row-between"><span class="label">This week</span><span class="muted small" id="ov-weekrange"></span></div>
-        <div class="big" id="ov-week">€0,00</div>
-        <div class="meter"><span id="ov-meter"></span></div>
-        <div class="row-between small"><span id="ov-budget"></span><span id="ov-left"></span></div>
-        <div class="split">
-          <div><div class="label">Same day last week</div><div class="mid" id="ov-lastsame">€0</div><div id="ov-delta" class="delta"></div></div>
-          <div><div class="label">Last full week</div><div class="mid" id="ov-lastfull">€0</div><div class="muted small" id="ov-avg"></div></div>
+      <div class="weeknav">
+        <button type="button" class="navbtn" id="wkPrev" aria-label="Previous week"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <button type="button" class="wklabel" id="wkLabelBtn"><b id="wkLabel">This week</b><span id="wkRange"></span></button>
+        <button type="button" class="navbtn" id="wkNext" aria-label="Next week"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      </div>
+
+      <div id="wkBody">
+        <div class="card">
+          <div class="big" id="ov-week">€0,00</div>
+          <div class="meter"><span id="ov-meter"></span></div>
+          <div class="row-between small"><span id="ov-budget"></span><span id="ov-left"></span></div>
+          <div class="small note" id="ov-pace"></div>
+          <div class="split">
+            <div><div class="label" id="ov-cmpLbl">Same point last week</div><div class="mid" id="ov-cmp">€0</div><div id="ov-delta" class="delta"></div></div>
+            <div><div class="label">Your average week</div><div class="mid" id="ov-avgw">—</div><div id="ov-avgdelta" class="delta"></div></div>
+          </div>
+          <div class="small muted note" id="ov-weekextra"></div>
+        </div>
+
+        <div class="card todaycard" id="ov-todaycard">
+          <div class="row-between"><span class="label">Today · <span id="ov-todayname"></span></span><b class="mid" id="ov-today">€0</b></div>
+          <div id="ov-todaylist"></div>
+          <button class="link" type="button" id="ov-todayadd">+ Add something you bought today</button>
+        </div>
+
+        <div class="card">
+          <div class="label">Day by day</div>
+          <div class="legend"><span><i class="sw cur"></i><span id="lg-cur">This week</span></span><span><i class="sw prev"></i>Week before</span></div>
+          <div class="chart" id="ch-days"></div>
+          <div class="caption" id="cap-days"></div>
+        </div>
+
+        <div class="card">
+          <div class="label">By category</div>
+          <div id="ov-cats"></div>
+        </div>
+
+        <div class="card">
+          <div class="row-between"><span class="label" id="ov-listlbl">Everything you spent this week</span><span class="muted small" id="ov-listcount"></span></div>
+          <div id="ov-weeklist"></div>
         </div>
       </div>
 
       <div class="card">
-        <div class="label">Weekly spending · last 12 weeks</div>
-        <div class="legend"><span><i class="sw cur"></i>Within budget</span><span><i class="sw over"></i>Over budget</span><span><i class="sw dash"></i><span id="lg-budget">Budget</span></span></div>
+        <div class="label">Weekly spending · tap a bar to open that week</div>
+        <div class="legend"><span><i class="sw cur"></i>Within goal</span><span><i class="sw over"></i>Over goal</span><span><i class="sw dash"></i><span id="lg-budget">Goal</span></span></div>
         <div class="chart" id="ch-weeks"></div>
         <div class="caption" id="cap-weeks"></div>
       </div>
+      <p class="hint">Swipe left or right to change week</p>
+    </section>
 
+    <!-- TRENDS -->
+    <section id="v-trends" class="view hidden">
       <div class="card">
-        <div class="row-between"><span class="label">This week vs last week, per day</span></div>
-        <div class="legend"><span><i class="sw cur"></i>This week</span><span><i class="sw prev"></i>Last week</span></div>
-        <div class="chart" id="ch-days"></div>
-        <div class="caption" id="cap-days"></div>
+        <div class="label">Averages</div>
+        <div class="stats" id="tr-avg"></div>
+        <div class="small muted note" id="tr-avgnote"></div>
       </div>
-
       <div class="card">
-        <div class="label">By category · this week vs last week</div>
-        <div id="ov-cats"></div>
+        <div class="row-between"><span class="label">Goals</span><button class="link" type="button" id="tr-editgoals">Set goals</button></div>
+        <div id="tr-goals"></div>
       </div>
-
       <div class="card">
-        <div class="row-between"><span class="label">This month</span><span class="muted small" id="ov-monthname"></span></div>
-        <div class="split">
-          <div><div class="mid" id="ov-month">€0</div><div id="ov-mdelta" class="delta"></div></div>
-          <div><div class="muted small">Per day</div><div class="mid" id="ov-perday">€0</div><div class="muted small" id="ov-proj"></div></div>
-        </div>
-        <div class="chart" id="ch-months"></div>
-        <div class="caption" id="cap-months"></div>
-        <div class="small muted note" id="ov-fixed"></div>
+        <div class="label">By month</div>
+        <div class="legend"><span><i class="sw cur"></i>Within goal</span><span><i class="sw over"></i>Over goal</span><span><i class="sw dash"></i><span id="lg-mgoal">Monthly goal</span></span></div>
+        <div class="chart" id="ch-allmonths"></div>
+        <p class="small muted">Tap a month to see what it went on.</p>
+        <div id="tr-months"></div>
       </div>
-
       <div class="card">
-        <div class="label">Where your money went · this month</div>
-        <div id="ov-places"></div>
+        <div class="label">By week</div>
+        <p class="small muted">Tap a week to open it.</p>
+        <div id="tr-weeks"></div>
       </div>
-
       <div class="card">
-        <div class="row-between"><span class="label">Latest</span><button class="link" type="button" data-go="list">See all</button></div>
-        <div id="ov-recent"></div>
+        <div class="label">Per category · average week</div>
+        <div id="tr-cats"></div>
       </div>
     </section>
 
     <!-- TRANSACTIONS -->
     <section id="v-list" class="view hidden">
+      <div class="row-between"><span></span><button class="link" type="button" data-go="import">Import bank statement ›</button></div>
       <input id="q" class="search" type="search" placeholder="Search place or note" autocomplete="off">
       <div class="chips" id="periodChips">
         <button type="button" data-p="month" class="chip on">This month</button>
@@ -127,8 +157,17 @@
     <!-- SETTINGS -->
     <section id="v-settings" class="view hidden">
       <div class="card">
-        <div class="label">Weekly budget</div>
-        <div class="inline"><span class="cur">€</span><input id="budget" type="number" inputmode="decimal" min="0" step="1"></div>
+        <div class="label">Bank statement</div>
+        <p class="small muted">Add everything from your bank file at once.</p>
+        <button class="btn" type="button" data-go="import">Import bank statement</button>
+      </div>
+      <div class="card" id="goalsCard">
+        <div class="label">Goals</div>
+        <p class="small muted">Targets for day-to-day spending. Rent and other fixed costs don't count. Leave a box empty for no goal.</p>
+        <div class="goalrow"><span>Per week</span><span class="cur">€</span><input id="budget" type="number" inputmode="decimal" min="0" step="1" placeholder="none"></div>
+        <div class="goalrow"><span>Per month</span><span class="cur">€</span><input id="monthGoal" type="number" inputmode="decimal" min="0" step="1" placeholder="none"></div>
+        <div class="lbl" style="margin-top:12px">Per category, per week</div>
+        <div id="catGoals"></div>
       </div>
       <div class="card">
         <div class="label">Categories</div>
@@ -154,7 +193,7 @@
     <button type="button" data-go="overview" class="on"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Overview</button>
     <button type="button" data-go="list"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Spending</button>
     <button type="button" id="fab" aria-label="Add purchase"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
-    <button type="button" data-go="import"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>Import</button>
+    <button type="button" data-go="trends"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>Trends</button>
     <button type="button" data-go="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
   </nav>
 </div>

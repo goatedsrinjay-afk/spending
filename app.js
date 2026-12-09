@@ -1,7 +1,7 @@
 "use strict";
 /* Spending — simple personal spending tracker. All data stays in this browser (localStorage). */
 
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 const KEY = "spending.v1";
 const COLORS = ["#0F766E","#2563EB","#D97706","#7C3AED","#DB2777","#059669","#DC2626","#0891B2","#6B7280","#65A30D","#9333EA","#EA580C"];
 const DEFAULT_CATS = [
@@ -32,7 +32,7 @@ const SAVINGS_HINT = /spaarrekening|direct sparen|eigen rekening|spaarrek|kwarta
 
 /* ---------------- state ---------------- */
 let S = load();
-function blank(){ return {schema:2, tx:[], cats:DEFAULT_CATS.map(c=>({...c})), budget:45, memory:{}, ownIbans:[]}; }
+function blank(){ return {schema:2, tx:[], cats:DEFAULT_CATS.map(c=>({...c})), budget:45, monthGoal:0, catGoals:{}, memory:{}, ownIbans:[]}; }
 function load(){
   try{
     const raw = localStorage.getItem(KEY);
@@ -46,6 +46,8 @@ function load(){
       }
       if(!s.cats.some(c=>c.id==="other")) s.cats.push({id:"other",name:"Other",color:"#6B7280"});
       if(typeof p.budget==="number") s.budget = p.budget;
+      if(typeof p.monthGoal==="number") s.monthGoal = p.monthGoal;
+      if(p.catGoals && typeof p.catGoals==="object") for(const k in p.catGoals){ if(+p.catGoals[k]>0) s.catGoals[k] = +p.catGoals[k]; }
       if(p.memory && typeof p.memory==="object") s.memory = p.memory;
       if(Array.isArray(p.ownIbans)) s.ownIbans = p.ownIbans.filter(x=>typeof x==="string" && x);
       if(Array.isArray(p.tx)) s.tx = p.tx.filter(t=>t && t.date && isFinite(t.amount)).map(t=>({
@@ -157,7 +159,8 @@ function barChart(el, opt){
       const col = opt.colorFn ? opt.colorFn(i, v, j) : ser.color;
       s += `<rect x="${x+0.5}" y="${T+ch-h}" width="${Math.max(1,bw-1)}" height="${h}" rx="2.5" fill="${col}"/>`;
     });
-    if(i%every===0 || i===n-1) s += `<text x="${cx}" y="${H-6}" text-anchor="middle"${sel?' style="font-weight:700;fill:var(--text)"':''}>${esc(opt.labels[i])}</text>`;
+    const mark = opt.markIndex===i;
+    if(i%every===0 || i===n-1 || mark || sel) s += `<text x="${cx}" y="${H-6}" text-anchor="middle"${mark?' style="font-weight:800;fill:var(--accent)"':sel?' style="font-weight:700;fill:var(--text)"':''}>${esc(mark && opt.markLabel ? opt.markLabel : opt.labels[i])}</text>`;
     s += `<rect data-i="${i}" x="${gx}" y="0" width="${gw}" height="${H}" fill="transparent" style="cursor:pointer"/>`;
   }
   if(opt.budget>0){
@@ -169,121 +172,268 @@ function barChart(el, opt){
   el.querySelectorAll("rect[data-i]").forEach(r=>r.addEventListener("click",()=>opt.onPick && opt.onPick(+r.dataset.i)));
 }
 
-/* ---------------- overview ---------------- */
-const pick = {weeks:null, days:null, months:null};
+/* ---------------- overview: one week at a time ---------------- */
+const pick = {weeks:null, days:null};
+let weekOffset = 0;          // 0 = this week, 1 = last week, ...
+function weekLabel(off){ return off===0 ? "This week" : off===1 ? "Last week" : off+" weeks ago"; }
+function firstDate(){ let f=null; for(const t of S.tx){ if(!f || t.date<f) f=t.date; } return f; }
+function maxWeekOffset(){
+  const f = firstDate(); if(!f) return 0;
+  return Math.max(0, Math.round((monday(today()) - monday(parseYmd(f))) / (7*86400000)));
+}
+// full weeks (Mon–Sun) from the first week with data up to last week
+function completeWeeks(){
+  const f = firstDate(); if(!f) return [];
+  const cur = monday(today()), out = [];
+  for(let m=monday(parseYmd(f)); m<cur; m=addDays(m,7)) out.push({mon:m, total:sumRange(ymd(m), ymd(addDays(m,6)))});
+  return out;
+}
+// full months from the first month with data up to last month
+function completeMonths(){
+  const f = firstDate(); if(!f) return [];
+  const t = today(), fd = parseYmd(f), out = [];
+  for(let a=new Date(fd.getFullYear(), fd.getMonth(), 1); a < new Date(t.getFullYear(), t.getMonth(), 1); a=new Date(a.getFullYear(), a.getMonth()+1, 1)){
+    const e = new Date(a.getFullYear(), a.getMonth()+1, 0);
+    out.push({start:a, total:sumRange(ymd(a), ymd(e)), fixed:fixedRange(ymd(a), ymd(e))});
+  }
+  return out;
+}
+function mean(a){ return a.length ? a.reduce((s,x)=>s+x,0)/a.length : null; }
+function median(a){ if(!a.length) return null; const b=a.slice().sort((x,y)=>x-y), m=Math.floor(b.length/2); return b.length%2 ? b[m] : (b[m-1]+b[m])/2; }
+
+function shiftWeek(d){ setWeek(weekOffset + d, d>0 ? "from-left" : "from-right"); }
+function setWeek(off, anim){
+  const n = Math.min(Math.max(0, off), Math.max(maxWeekOffset(), 0));
+  if(n===weekOffset){ if(off<0) toast("You're on the current week"); else if(off>weekOffset) toast("No spending recorded before this week"); return; }
+  weekOffset = n; pick.days = null; pick.weeks = null;
+  renderOverview();
+  const body = $("wkBody");
+  if(anim){ body.classList.remove("from-left","from-right"); void body.offsetWidth; body.classList.add(anim); }
+}
+
 function renderOverview(){
-  const t = today(), mon = monday(t), sun = addDays(mon,6);
-  const monS = ymd(mon), todayS = ymd(t);
-  const lastMon = addDays(mon,-7), lastSun = addDays(mon,-1);
-  const week = sumRange(monS, ymd(sun));
-  const lastSame = sumRange(ymd(lastMon), ymd(addDays(t,-7)));
-  const lastFull = sumRange(ymd(lastMon), ymd(lastSun));
+  const t = today(), curMon = monday(t), todayS = ymd(t);
+  const isCur = weekOffset===0;
+  const mon = addDays(curMon, -7*weekOffset), sun = addDays(mon,6), monS = ymd(mon), sunS = ymd(sun);
+  const prevMon = addDays(mon,-7), prevSun = addDays(mon,-1);
+  const dayIdx = (t.getDay()+6)%7;
   $("ov-empty").classList.toggle("hidden", S.tx.length>0);
-  $("ov-weekrange").textContent = shortDate(mon)+" – "+shortDate(sun);
-  $("ov-week").textContent = eur(week);
+
+  // week header
+  $("wkLabel").textContent = weekLabel(weekOffset);
+  $("wkRange").textContent = shortDate(mon)+" – "+shortDate(sun);
+  $("wkNext").disabled = isCur;
+  $("wkPrev").disabled = weekOffset >= maxWeekOffset();
+
+  // week total + goal
+  const week = sumRange(monS, sunS);
   const b = S.budget||0;
-  $("ov-meter").style.width = (b>0 ? Math.min(100, week/b*100) : 0)+"%";
+  $("ov-week").textContent = eur(week);
+  $("ov-meter").style.width = (b>0 ? Math.min(100, Math.max(0,week)/b*100) : 0)+"%";
   $("ov-meter").parentElement.classList.toggle("over", b>0 && week>b);
-  $("ov-budget").textContent = b>0 ? "Budget "+eur0(b) : "No budget set";
-  $("lg-budget").textContent = b>0 ? "Budget "+eur0(b) : "No budget";
-  $("ov-left").textContent = b>0 ? (week<=b ? eur(b-week)+" left" : eur(week-b)+" over") : "";
-  $("ov-left").style.color = b>0 && week>b ? "var(--up)" : "";
-  $("ov-lastsame").textContent = eur(lastSame);
-  deltaHtml(week, lastSame, $("ov-delta"));
-  $("ov-lastfull").textContent = eur(lastFull);
-  // 8-week average (complete weeks)
-  let tot=0; for(let k=1;k<=8;k++){ const a=addDays(mon,-7*k); tot+=sumRange(ymd(a), ymd(addDays(a,6))); }
-  $("ov-avg").textContent = "8-week avg "+eur(tot/8);
+  $("ov-budget").textContent = b>0 ? "Goal "+eur0(b)+" a week" : "No weekly goal yet";
+  $("ov-left").textContent = b>0 ? (week<=b ? eur(b-week)+(isCur?" left":" under goal") : eur(week-b)+" over goal") : "";
+  $("ov-left").style.color = b>0 && week>b ? "var(--up)" : b>0 && !isCur ? "var(--down)" : "";
+  let pace = "";
+  if(isCur && b>0){
+    const daysLeft = 7-dayIdx, rem = b-week;
+    pace = rem>0 ? `You can spend about <b>${eur(rem/daysLeft)}</b> a day for the rest of this week (${daysLeft} day${daysLeft===1?"":"s"} incl. today).`
+                 : `You're over this week's goal. Every euro from now adds to it.`;
+  } else if(!isCur && b>0) pace = week<=b ? "✓ This week stayed within your goal." : "This week went over your goal.";
+  $("ov-pace").innerHTML = pace;
 
-  // weekly chart (12 weeks)
-  const wl=[], wv=[], wstart=[];
-  for(let k=11;k>=0;k--){ const a=addDays(mon,-7*k); wstart.push(a); wl.push(a.getDate()+"/"+(a.getMonth()+1)); wv.push(round2(sumRange(ymd(a), ymd(addDays(a,6))))); }
-  if(pick.weeks===null) pick.weeks = 11;
-  const drawWeeks = ()=>{
-    barChart($("ch-weeks"), {labels:wl, series:[{values:wv.map(v=>Math.max(0,v)), color:"var(--accent)"}], budget:b, pickIndex:pick.weeks,
-      colorFn:(i,v)=> b>0 && v>b ? "var(--up)" : "var(--accent)",
-      onPick:i=>{ pick.weeks=i; drawWeeks(); }});
-    const i=pick.weeks, prev = i>0 ? wv[i-1] : null;
-    let cap = `<b>Week of ${shortDate(wstart[i])}:</b> ${eur(wv[i])}`;
-    if(prev!==null){ const d=wv[i]-prev; cap += ` <span class="${d>0?'delta up':'delta down'}" style="display:inline">${d>=0?"+":"−"}${eur(Math.abs(d))} vs week before</span>`; }
-    $("cap-weeks").innerHTML = cap;
-  };
-  drawWeeks();
+  // comparisons
+  const cmp = isCur ? sumRange(ymd(prevMon), ymd(addDays(t,-7))) : sumRange(ymd(prevMon), ymd(prevSun));
+  $("ov-cmpLbl").textContent = isCur ? "Same point last week" : "Week before";
+  $("ov-cmp").textContent = eur(cmp);
+  deltaHtml(week, cmp, $("ov-delta"));
+  const avgW = mean(completeWeeks().map(w=>w.total));
+  $("ov-avgw").textContent = avgW===null ? "—" : eur(avgW);
+  if(avgW===null){ $("ov-avgdelta").className="delta same"; $("ov-avgdelta").textContent="after your first full week"; }
+  else { deltaHtml(week, avgW, $("ov-avgdelta")); if(isCur) $("ov-avgdelta").textContent += " so far"; }
+  const fx = fixedRange(monS, sunS), back = paidBackRange(monS, sunS), extra = [];
+  if(fx>0) extra.push(`Plus fixed costs this week: <b>${eur(fx)}</b> (not counted above)`);
+  if(back>0) extra.push(`Friends paid you back <b>${eur(back)}</b> (already subtracted)`);
+  $("ov-weekextra").innerHTML = extra.join("<br>");
 
-  // per-day this week vs last week
+  // today
+  $("ov-todaycard").classList.toggle("hidden", !isCur);
+  if(isCur){
+    const tl = sorted(txRange(todayS, todayS));
+    $("ov-todayname").textContent = t.toLocaleDateString("en-GB",{weekday:"long", day:"numeric", month:"short"});
+    $("ov-today").textContent = eur(tl.reduce((s,x)=>s+x.amount,0));
+    $("ov-todaylist").innerHTML = tl.length ? tl.map(txRow).join("") : `<p class="muted small">Nothing spent today yet.</p>`;
+  }
+
+  // day by day, selected week vs the week before
   const dl=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"], cur=[], prev=[];
-  for(let i=0;i<7;i++){ const d=addDays(mon,i), p=addDays(lastMon,i);
+  for(let i=0;i<7;i++){ const d=addDays(mon,i), p=addDays(prevMon,i);
     cur.push(d>t ? 0 : round2(sumRange(ymd(d),ymd(d)))); prev.push(round2(sumRange(ymd(p),ymd(p)))); }
-  if(pick.days===null) pick.days = (t.getDay()+6)%7;
+  $("lg-cur").textContent = weekLabel(weekOffset);
+  if(pick.days===null) pick.days = isCur ? dayIdx : cur.indexOf(Math.max(...cur));
   const drawDays = ()=>{
-    barChart($("ch-days"), {labels:dl, series:[{values:cur.map(v=>Math.max(0,v)),color:"var(--accent)"},{values:prev.map(v=>Math.max(0,v)),color:"var(--prev)"}], pickIndex:pick.days, height:150,
-      onPick:i=>{ pick.days=i; drawDays(); }});
+    barChart($("ch-days"), {labels:dl, series:[{values:cur.map(v=>Math.max(0,v)),color:"var(--accent)"},{values:prev.map(v=>Math.max(0,v)),color:"var(--prev)"}],
+      pickIndex:pick.days, markIndex:isCur?dayIdx:-1, markLabel:"Today", height:150, onPick:i=>{ pick.days=i; drawDays(); }});
     const i=pick.days, d=addDays(mon,i);
-    $("cap-days").innerHTML = `<b>${d.toLocaleDateString("en-GB",{weekday:"long"})}:</b> ${d>t?"—":eur(cur[i])} this week · ${eur(prev[i])} last week`;
+    $("cap-days").innerHTML = `<b>${isCur&&i===dayIdx?"Today":d.toLocaleDateString("en-GB",{weekday:"long", day:"numeric", month:"short"})}:</b> ${d>t?"—":eur(cur[i])} · week before ${eur(prev[i])}`;
   };
   drawDays();
 
-  // categories
-  const lastSameS = ymd(addDays(t,-7));
+  // categories, selected week vs the week before, with category goals
   const rows = S.cats.filter(c=>!c.fixed).map(c=>{
-    const a = S.tx.filter(x=>x.cat===c.id && x.date>=monS && x.date<=todayS).reduce((s,x)=>s+x.amount,0);
-    const p = S.tx.filter(x=>x.cat===c.id && x.date>=ymd(lastMon) && x.date<=ymd(lastSun)).reduce((s,x)=>s+x.amount,0);
-    return {c,a,p};
-  }).filter(r=>Math.abs(r.a)>0.004||Math.abs(r.p)>0.004).sort((x,y)=>(y.a+y.p)-(x.a+x.p));
-  const mx = Math.max(1,...rows.flatMap(r=>[r.a,r.p]));
+    const a = S.tx.filter(x=>x.cat===c.id && x.date>=monS && x.date<=sunS).reduce((s,x)=>s+x.amount,0);
+    const p = S.tx.filter(x=>x.cat===c.id && x.date>=ymd(prevMon) && x.date<=ymd(prevSun)).reduce((s,x)=>s+x.amount,0);
+    return {c, a, p, g:S.catGoals[c.id]||0};
+  }).filter(r=>Math.abs(r.a)>0.004||Math.abs(r.p)>0.004||r.g>0).sort((x,y)=>(y.a+y.p)-(x.a+x.p));
+  const mx = Math.max(1,...rows.flatMap(r=>[r.a,r.p,r.g]));
   const w = v => Math.max(0, v)/mx*100;
   $("ov-cats").innerHTML = rows.length ? rows.map(r=>{
     const d=r.a-r.p, cls=Math.abs(d)<0.005?"same":d>0?"up":"down";
-    return `<div class="catrow"><div class="top2"><span><i class="dot" style="background:${r.c.color}"></i>${esc(r.c.name)}</span>
-      <span class="nums"><b>${eur(r.a)}</b> <span class="p">/ ${eur(r.p)}</span> <span class="delta ${cls}" style="display:inline">${Math.abs(d)<0.005?"=":(d>0?"+":"−")+eur0(Math.abs(d))}</span></span></div>
-      <div class="pair"><div class="c" style="width:${w(r.a)}%"></div><div class="p" style="width:${w(r.p)}%"></div></div></div>`;
-  }).join("") + `<div class="legend"><span><i class="sw cur"></i>This week so far</span><span><i class="sw prev"></i>Last full week</span></div>`
-  : `<p class="muted small">Nothing in the last two weeks.</p>`;
-  void lastSameS;
+    const goal = r.g>0 ? ` · <span class="${r.a>r.g?"over-txt":""}">goal ${eur0(r.g)}, ${r.a>r.g ? eur(r.a-r.g)+" over" : eur(r.g-r.a)+" left"}</span>` : "";
+    return `<div class="catrow"><div class="top2"><span><i class="dot" style="background:${r.c.color}"></i>${esc(r.c.name)}</span><b class="nums">${eur(r.a)}</b></div>
+      <div class="pair"><div class="c${r.g>0&&r.a>r.g?" overbar":""}" style="width:${w(r.a)}%"></div><div class="p" style="width:${w(r.p)}%"></div>${r.g>0?`<i class="goaltick" style="left:${w(r.g)}%"></i>`:""}</div>
+      <div class="small muted cmpline">week before ${eur(r.p)} <span class="delta ${cls}" style="display:inline">${Math.abs(d)<0.005?"(same)":(d>0?"+":"−")+eur(Math.abs(d))}</span>${goal}</div></div>`;
+  }).join("") + `<div class="legend"><span><i class="sw cur"></i>${weekLabel(weekOffset)}</span><span><i class="sw prev"></i>Week before</span></div>`
+  : `<p class="muted small">Nothing spent this week or the week before.</p>`;
 
-  // month
-  const mStart = new Date(t.getFullYear(), t.getMonth(), 1);
-  const pmStart = new Date(t.getFullYear(), t.getMonth()-1, 1);
-  const pmSame = new Date(t.getFullYear(), t.getMonth()-1, Math.min(t.getDate(), new Date(t.getFullYear(), t.getMonth(), 0).getDate()));
-  const month = sumRange(ymd(mStart), todayS);
-  const pmonth = sumRange(ymd(pmStart), ymd(pmSame));
-  $("ov-monthname").textContent = t.toLocaleDateString("en-GB",{month:"long",year:"numeric"});
-  $("ov-month").textContent = eur(month);
-  deltaHtml(month, pmonth, $("ov-mdelta"));
-  $("ov-mdelta").textContent += " than last month by today";
-  const daysIn = new Date(t.getFullYear(), t.getMonth()+1, 0).getDate();
-  $("ov-perday").textContent = eur(month / t.getDate());
-  $("ov-proj").textContent = "on pace for "+eur0(month / t.getDate() * daysIn);
-  const mEndS = ymd(new Date(t.getFullYear(), t.getMonth()+1, 0));
-  const fixedM = fixedRange(ymd(mStart), mEndS), backM = paidBackRange(ymd(mStart), todayS);
-  const extra = [];
-  if(fixedM>0) extra.push(`Fixed costs this month (rent &amp; bills): <b>${eur(fixedM)}</b> · not counted above`);
-  if(backM>0) extra.push(`Friends paid you back <b>${eur(backM)}</b> · already subtracted`);
-  $("ov-fixed").innerHTML = extra.join("<br>");
-  const ml=[], mv=[], mf=[], mdates=[];
-  for(let k=5;k>=0;k--){ const a=new Date(t.getFullYear(), t.getMonth()-k, 1), e=new Date(t.getFullYear(), t.getMonth()-k+1, 0);
-    mdates.push(a); ml.push(a.toLocaleDateString("en-GB",{month:"short"})); mv.push(round2(sumRange(ymd(a), ymd(e)))); mf.push(fixedRange(ymd(a), ymd(e))); }
-  if(pick.months===null) pick.months = 5;
-  const drawMonths = ()=>{
-    barChart($("ch-months"), {labels:ml, series:[{values:mv.map(v=>Math.max(0,v)),color:"var(--accent)"}], pickIndex:pick.months, height:140,
-      onPick:i=>{ pick.months=i; drawMonths(); }});
-    const i=pick.months;
-    $("cap-months").innerHTML = `<b>${mdates[i].toLocaleDateString("en-GB",{month:"long"})}:</b> ${eur(mv[i])}${i===5?" so far":""}`+
-      (mf[i]>0?` <span class="muted">· plus ${eur(mf[i])} fixed</span>`:"");
-  };
-  drawMonths();
+  // everything spent in the selected week, by day, today highlighted
+  const items = sorted(txRange(monS, sunS));
+  $("ov-listlbl").textContent = isCur ? "Everything you spent this week" : "Everything you spent that week";
+  $("ov-listcount").textContent = items.length ? items.length+" item"+(items.length===1?"":"s") : "";
+  $("ov-weeklist").innerHTML = items.length ? dayGroups(items) : `<p class="muted small">Nothing recorded this week.</p>`;
 
-  // places this month (day-to-day spending only)
-  const pm = {};
-  for(const x of txRange(ymd(mStart), todayS)){ if(x.amount<=0 || isFixed(x)) continue; const k=x.where||"(no place)"; (pm[k]=pm[k]||{n:0,s:0}); pm[k].n++; pm[k].s+=x.amount; }
-  const places = Object.entries(pm).sort((a,b)=>b[1].s-a[1].s).slice(0,8);
-  $("ov-places").innerHTML = places.length ? places.map(([k,v])=>
-    `<div class="place"><span class="n">${esc(k)} <span class="muted small">· ${v.n}×</span></span><span class="v">${eur(v.s)}</span></div>`).join("")
-    : `<p class="muted small">No spending this month yet.</p>`;
+  // weekly trend: 12 weeks, selected week highlighted, tap to jump
+  const endOff = Math.max(0, weekOffset-11) === 0 ? 0 : weekOffset;   // keep the selected week visible
+  const wl=[], wv=[], woff=[];
+  for(let k=11;k>=0;k--){ const off=endOff+k, a=addDays(curMon,-7*off); woff.push(off); wl.push(a.getDate()+"/"+(a.getMonth()+1)); wv.push(round2(sumRange(ymd(a), ymd(addDays(a,6))))); }
+  $("lg-budget").textContent = b>0 ? "Goal "+eur0(b) : "No goal";
+  const selI = woff.indexOf(weekOffset);
+  barChart($("ch-weeks"), {labels:wl, series:[{values:wv.map(v=>Math.max(0,v)), color:"var(--accent)"}], budget:b, pickIndex:selI,
+    colorFn:(i,v)=> b>0 && v>b ? "var(--up)" : "var(--accent)",
+    onPick:i=>{ setWeek(woff[i], woff[i]>weekOffset?"from-left":"from-right"); window.scrollTo({top:0, behavior:"smooth"}); }});
+  const pv = selI>0 ? wv[selI-1] : null;
+  $("cap-weeks").innerHTML = `<b>${weekLabel(weekOffset)}:</b> ${eur(wv[selI])}` +
+    (pv!==null ? ` <span class="delta ${wv[selI]-pv>0?"up":"down"}" style="display:inline">${wv[selI]-pv>=0?"+":"−"}${eur(Math.abs(wv[selI]-pv))} vs week before</span>` : "");
+}
+// purchases grouped by day with day totals; today's group highlighted
+function dayGroups(list){
+  const todayS = ymd(today()), groups=[]; let cur=null;
+  for(const t of list){ if(!cur || cur.date!==t.date){ cur={date:t.date, items:[], sum:0}; groups.push(cur); } cur.items.push(t); cur.sum+=t.amount; }
+  return groups.map(g=>{
+    const d = parseYmd(g.date), isT = g.date===todayS;
+    return `<div class="dayhead${isT?" today":""}"><span>${isT?"Today · ":""}${d.toLocaleDateString("en-GB",{weekday:"long", day:"numeric", month:"long"})}</span><span>${eur(g.sum)}</span></div>
+      <div class="daygroup${isT?" today":""}">${g.items.map(txRow).join("")}</div>`;
+  }).join("");
+}
 
-  // recent
-  const rec = sorted(S.tx).slice(0,5);
-  $("ov-recent").innerHTML = rec.length ? rec.map(txRow).join("") : `<p class="muted small">Nothing yet.</p>`;
+/* ---------------- trends ---------------- */
+const MONTHS_SHOWN = 12;
+function renderTrends(){
+  const t = today(), curMon = monday(t), todayS = ymd(t), f = firstDate();
+  const cw = completeWeeks(), cm = completeMonths();
+  const wt = cw.map(w=>w.total), mt = cm.map(m=>m.total);
+  const avgW = mean(wt), avgM = mean(mt), medW = median(wt);
+  const stat = (k,v,sub) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div>${sub?`<div class="s">${sub}</div>`:""}</div>`;
+  $("tr-avg").innerHTML = !f ? `<p class="muted small">Add or import some spending first.</p>` :
+    stat("Per week", avgW===null?"—":eur(avgW), cw.length+" full week"+(cw.length===1?"":"s")) +
+    stat("Per month", avgM===null?"—":eur(avgM), cm.length ? cm.length+" full month"+(cm.length===1?"":"s") : "after your first full month") +
+    stat("Per day", avgW===null?"—":eur(avgW/7), "based on full weeks") +
+    stat("Typical week", medW===null?"—":eur(medW), "median: half your weeks are below this");
+  const notes = [];
+  if(cw.length){
+    const hi = cw.reduce((a,b)=>b.total>a.total?b:a), lo = cw.reduce((a,b)=>b.total<a.total?b:a);
+    notes.push(`Highest week: <b>${eur(hi.total)}</b> (${shortDate(hi.mon)}). Lowest: <b>${eur(lo.total)}</b> (${shortDate(lo.mon)}).`);
+  }
+  const fxAvg = mean(cm.map(m=>m.fixed));
+  if(fxAvg>0) notes.push(`Day-to-day spending only. Rent &amp; bills add about <b>${eur0(fxAvg)}</b> a month on top.`);
+  if(f) notes.push(`Since ${parseYmd(f).toLocaleDateString("en-GB",{day:"numeric", month:"long", year:"numeric"})}.`);
+  $("tr-avg").nextElementSibling.innerHTML = notes.join("<br>");
+
+  // goals
+  const b = S.budget||0, mg = S.monthGoal||0, g = [];
+  if(b>0){
+    const ok = wt.filter(v=>v<=b).length;
+    let streak = 0; for(let i=wt.length-1;i>=0 && wt[i]<=b;i--) streak++;
+    const wk = sumRange(ymd(curMon), ymd(addDays(curMon,6)));
+    g.push(`<div class="goal"><div class="row-between"><b>${eur0(b)} a week</b><span class="${wk>b?"over-txt":"muted"} small">this week ${eur(wk)}</span></div>
+      <div class="meter"><span style="width:${Math.min(100,Math.max(0,wk)/b*100)}%;${wk>b?"background:var(--up)":""}"></span></div>
+      <div class="small muted">Within goal ${ok} of ${wt.length} full weeks${streak?` · ${streak} in a row now`:""}</div>
+      <div class="dots">${cw.slice(-12).map(w=>`<i class="${w.total<=b?"ok":"bad"}" title="${shortDate(w.mon)}: ${eur(w.total)}"></i>`).join("")}</div></div>`);
+  }
+  if(mg>0){
+    const ms = new Date(t.getFullYear(), t.getMonth(), 1), mv = sumRange(ymd(ms), todayS);
+    const daysIn = new Date(t.getFullYear(), t.getMonth()+1, 0).getDate(), proj = mv/t.getDate()*daysIn;
+    const ok = mt.filter(v=>v<=mg).length;
+    g.push(`<div class="goal"><div class="row-between"><b>${eur0(mg)} a month</b><span class="${mv>mg?"over-txt":"muted"} small">${t.toLocaleDateString("en-GB",{month:"long"})} ${eur(mv)}</span></div>
+      <div class="meter"><span style="width:${Math.min(100,Math.max(0,mv)/mg*100)}%;${mv>mg?"background:var(--up)":""}"></span></div>
+      <div class="small muted">On pace for ${eur0(proj)} this month${proj>mg?` <span class="over-txt">(${eur0(proj-mg)} over)</span>`:""} · within goal ${ok} of ${mt.length} full months</div></div>`);
+  }
+  const cg = S.cats.filter(c=>S.catGoals[c.id]>0);
+  if(cg.length){
+    const wk = c => S.tx.filter(x=>x.cat===c.id && x.date>=ymd(curMon) && x.date<=ymd(addDays(curMon,6))).reduce((s,x)=>s+x.amount,0);
+    g.push(`<div class="goal"><b>Per category, this week</b>`+cg.map(c=>{ const v=wk(c), gl=S.catGoals[c.id];
+      return `<div class="place"><span class="n"><i class="dot" style="background:${c.color}"></i>${esc(c.name)}</span><span class="v ${v>gl?"over-txt":""}">${eur(v)} / ${eur0(gl)}</span></div>`; }).join("")+`</div>`);
+  }
+  $("tr-goals").innerHTML = g.length ? g.join("") : `<p class="muted small">No goals yet. Set a weekly or monthly target, or one per category, and you'll see how you're doing here.</p>`;
+  $("tr-editgoals").textContent = g.length ? "Change goals" : "Set goals";
+
+  // by month: chart + expandable rows
+  const months = [];
+  if(f){ const fd=parseYmd(f);
+    for(let a=new Date(fd.getFullYear(), fd.getMonth(), 1); a<=t; a=new Date(a.getFullYear(), a.getMonth()+1, 1)){
+      const e = new Date(a.getFullYear(), a.getMonth()+1, 0), aS=ymd(a), eS=ymd(e);
+      months.push({start:a, aS, eS, total:sumRange(aS,eS), fixed:fixedRange(aS,eS), back:paidBackRange(aS,eS), cur:a.getMonth()===t.getMonth()&&a.getFullYear()===t.getFullYear()});
+    } }
+  const shown = months.slice(-MONTHS_SHOWN);
+  $("lg-mgoal").textContent = mg>0 ? "Goal "+eur0(mg) : "No monthly goal";
+  if(shown.length){
+    barChart($("ch-allmonths"), {labels:shown.map(m=>m.start.toLocaleDateString("en-GB",{month:"short"})), series:[{values:shown.map(m=>Math.max(0,m.total)), color:"var(--accent)"}],
+      budget:mg, height:150, colorFn:(i,v)=> mg>0 && v>mg ? "var(--up)" : "var(--accent)", pickIndex:-1,
+      onPick:i=>{ const el=$("tr-months").querySelector(`[data-mi="${shown.length-1-i}"]`); if(el){ el.open=true; el.scrollIntoView({behavior:"smooth", block:"center"}); } }});
+  } else $("ch-allmonths").innerHTML = "";
+  $("tr-months").innerHTML = months.slice().reverse().map((m,i,arr)=>{
+    const prev = arr[i+1], d = prev ? m.total-prev.total : null;
+    const cats = S.cats.filter(c=>!c.fixed).map(c=>({c, v:S.tx.filter(x=>x.cat===c.id && x.date>=m.aS && x.date<=m.eS).reduce((s,x)=>s+x.amount,0)})).filter(r=>Math.abs(r.v)>0.004).sort((a,b)=>b.v-a.v);
+    const cmx = Math.max(1,...cats.map(r=>r.v));
+    const n = txRange(m.aS, m.eS).length;
+    const wks = m.cur ? (t.getDate()/7) : (new Date(m.start.getFullYear(), m.start.getMonth()+1, 0).getDate()/7);
+    const places = {}; for(const x of txRange(m.aS, m.eS)){ if(x.amount<=0||isFixed(x)) continue; (places[x.where]=places[x.where]||{n:0,s:0}); places[x.where].n++; places[x.where].s+=x.amount; }
+    const top = Object.entries(places).sort((a,b)=>b[1].s-a[1].s).slice(0,5);
+    return `<details class="mrow" data-mi="${i}"><summary>
+        <span class="mname">${m.start.toLocaleDateString("en-GB",{month:"long", year:"numeric"})}${m.cur?" <span class='muted small'>so far</span>":""}</span>
+        <span class="mval">${eur(m.total)}</span>
+        <span class="msub">${d===null?"":`<span class="delta ${Math.abs(d)<0.005?"same":d>0?"up":"down"}" style="display:inline">${d>=0?"+":"−"}${eur0(Math.abs(d))} vs ${prev.start.toLocaleDateString("en-GB",{month:"short"})}</span>`}${mg>0&&!m.cur?` · <span class="${m.total>mg?"over-txt":"ok-txt"}">${m.total>mg?"over goal":"within goal"}</span>`:""}</span>
+      </summary>
+      <div class="mdetail">
+        ${cats.map(r=>`<div class="mcat"><span><i class="dot" style="background:${r.c.color}"></i>${esc(r.c.name)}</span><span class="v">${eur(r.v)}</span><div class="bar"><div style="width:${Math.max(0,r.v)/cmx*100}%;background:${r.c.color}"></div></div></div>`).join("") || `<p class="muted small">No day-to-day spending.</p>`}
+        <div class="small muted note">${n} item${n===1?"":"s"} · about ${eur(m.total/Math.max(1,wks))} a week${m.fixed>0?` · plus ${eur(m.fixed)} rent &amp; bills`:""}${m.back>0?` · ${eur(m.back)} paid back by friends`:""}</div>
+        ${top.length?`<div class="lbl" style="margin-top:8px">Top places</div>`+top.map(([k,v])=>`<div class="place"><span class="n">${esc(k)} <span class="muted small">· ${v.n}×</span></span><span class="v">${eur(v.s)}</span></div>`).join(""):""}
+      </div></details>`;
+  }).join("") || `<p class="muted small">Nothing yet.</p>`;
+
+  // by week: newest first, tap to open
+  const nW = maxWeekOffset(), wrows = [];
+  for(let off=0; off<=nW && S.tx.length; off++){ const a=addDays(curMon,-7*off); wrows.push({off, mon:a, total:sumRange(ymd(a), ymd(addDays(a,6)))}); }
+  const wmx = Math.max(1, b, ...wrows.map(r=>r.total));
+  $("tr-weeks").innerHTML = wrows.map((r,i)=>{
+    const prev = wrows[i+1], d = prev ? r.total-prev.total : null;
+    return `<button type="button" class="wrow" data-woff="${r.off}">
+      <span class="wn">${shortDate(r.mon)} – ${shortDate(addDays(r.mon,6))}${r.off===0?" <span class='muted small'>this week</span>":""}</span>
+      <span class="wd">${d===null?"":`<span class="delta ${Math.abs(d)<0.005?"same":d>0?"up":"down"}" style="display:inline">${d>=0?"+":"−"}${eur0(Math.abs(d))}</span>`}</span>
+      <span class="wv${b>0&&r.total>b?" over-txt":""}">${eur(r.total)}</span>
+      <span class="wbar"><span style="width:${Math.max(0,r.total)/wmx*100}%;${b>0&&r.total>b?"background:var(--up)":""}"></span>${b>0?`<i class="goaltick" style="left:${b/wmx*100}%"></i>`:""}</span>
+    </button>`;
+  }).join("") || `<p class="muted small">Nothing yet.</p>`;
+
+  // per category, average full week
+  const crow = S.cats.filter(c=>!c.fixed).map(c=>{
+    const tot = cw.reduce((s,w)=>s+S.tx.filter(x=>x.cat===c.id && x.date>=ymd(w.mon) && x.date<=ymd(addDays(w.mon,6))).reduce((a,x)=>a+x.amount,0),0);
+    return {c, v: cw.length ? tot/cw.length : 0, g:S.catGoals[c.id]||0};
+  }).filter(r=>Math.abs(r.v)>0.004 || r.g>0).sort((a,b)=>b.v-a.v);
+  const cmx = Math.max(1,...crow.flatMap(r=>[r.v,r.g]));
+  $("tr-cats").innerHTML = !cw.length ? `<p class="muted small">Shows after your first full week.</p>` : crow.map(r=>
+    `<div class="mcat"><span><i class="dot" style="background:${r.c.color}"></i>${esc(r.c.name)}</span><span class="v${r.g>0&&r.v>r.g?" over-txt":""}">${eur(r.v)}${r.g>0?` <span class="muted small">/ ${eur0(r.g)}</span>`:""}</span>
+      <div class="bar"><div style="width:${Math.max(0,r.v)/cmx*100}%;background:${r.c.color}"></div>${r.g>0?`<i class="goaltick" style="left:${r.g/cmx*100}%"></i>`:""}</div></div>`).join("");
 }
 function sorted(list){ return list.slice().sort((a,b)=> (b.date+(b.time||"")).localeCompare(a.date+(a.time||"")) ); }
 function txRow(t){
@@ -322,13 +472,7 @@ function renderList(){
   $("ls-count").textContent = list.length+" item"+(list.length===1?"":"s")+(fixed>0?" · incl. "+eur0(fixed)+" fixed":"")+(back>0?" · "+eur(back)+" paid back":"");
   $("ls-total").textContent = eur(total);
   if(!list.length){ $("ls-list").innerHTML = `<div class="empty">Nothing here.</div>`; return; }
-  const groups=[]; let cur=null;
-  for(const t of list){ if(!cur || cur.date!==t.date){ cur={date:t.date,items:[],sum:0}; groups.push(cur); } cur.items.push(t); cur.sum+=t.amount; }
-  $("ls-list").innerHTML = groups.map(g=>{
-    const d=parseYmd(g.date);
-    return `<div class="dayhead"><span>${d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"})}</span><span>${eur(g.sum)}</span></div>
-      <div class="daygroup">${g.items.map(txRow).join("")}</div>`;
-  }).join("");
+  $("ls-list").innerHTML = dayGroups(list);
 }
 
 /* ---------------- add / edit sheet ---------------- */
@@ -765,6 +909,9 @@ function commitReview(){
 /* ---------------- settings ---------------- */
 function renderSettings(){
   $("budget").value = S.budget||"";
+  $("monthGoal").value = S.monthGoal||"";
+  $("catGoals").innerHTML = S.cats.filter(c=>!c.fixed).map(c=>`<div class="goalrow sm"><span><i class="dot" style="background:${c.color}"></i>${esc(c.name)}</span><span class="cur">€</span>
+    <input type="number" inputmode="decimal" min="0" step="1" placeholder="none" data-cg="${esc(c.id)}" value="${S.catGoals[c.id]||""}"></div>`).join("");
   $("catEdit").innerHTML = S.cats.map(c=>`<div class="catedit"><i class="dot" style="background:${c.color}"></i>
     <input value="${esc(c.name)}" data-cn="${esc(c.id)}">
     <label class="fx"><input type="checkbox" data-cf="${esc(c.id)}"${c.fixed?" checked":""}>fixed</label>
@@ -781,7 +928,7 @@ function download(name, text, type){
 }
 
 /* ---------------- navigation ---------------- */
-const TITLES = {overview:"Overview", list:"Spending", import:"Import", settings:"Settings"};
+const TITLES = {overview:"Overview", list:"Spending", trends:"Trends", import:"Import", settings:"Settings"};
 let view = "overview";
 function go(v){
   view = v;
@@ -794,12 +941,14 @@ function go(v){
 function refresh(){
   if(view==="overview") renderOverview();
   if(view==="list"){ renderCatFilter(); renderList(); }
+  if(view==="trends") renderTrends();
   if(view==="settings") renderSettings();
 }
 
 /* ---------------- events ---------------- */
 document.addEventListener("click", e=>{
   const g = e.target.closest("[data-go]"); if(g){ go(g.dataset.go); return; }
+  const wr = e.target.closest("[data-woff]"); if(wr){ weekOffset=+wr.dataset.woff; pick.days=null; go("overview"); return; }
   const row = e.target.closest(".tx[data-id]"); if(row){ const t=S.tx.find(x=>x.id===row.dataset.id); if(t) openSheet(t); return; }
   const pc = e.target.closest("#periodChips .chip"); if(pc){ period=pc.dataset.p; document.querySelectorAll("#periodChips .chip").forEach(c=>c.classList.toggle("on",c===pc)); renderList(); return; }
   const fc = e.target.closest("#fCats .chip"); if(fc){ formCat=fc.dataset.c; renderFormCats(); return; }
@@ -847,10 +996,29 @@ $("revAll").addEventListener("click", ()=>{ review.forEach(r=>{ if(!r.internal &
 $("revNone").addEventListener("click", ()=>{ review.forEach(r=>r.on=false); renderReview(); });
 $("revAdd").addEventListener("click", commitReview);
 
-$("budget").addEventListener("change", ()=>{ S.budget = Math.max(0, parseAmount($("budget").value)||0); save(); toast("Budget set to "+eur0(S.budget)); });
+$("budget").addEventListener("change", ()=>{ S.budget = Math.max(0, parseAmount($("budget").value)||0); save(); toast(S.budget ? "Weekly goal: "+eur0(S.budget) : "Weekly goal removed"); });
+$("monthGoal").addEventListener("change", ()=>{ S.monthGoal = Math.max(0, parseAmount($("monthGoal").value)||0); save(); toast(S.monthGoal ? "Monthly goal: "+eur0(S.monthGoal) : "Monthly goal removed"); });
+$("catGoals").addEventListener("change", e=>{ const i=e.target.closest("[data-cg]"); if(!i) return;
+  const v = Math.max(0, parseAmount(i.value)||0), c = cat(i.dataset.cg);
+  if(v>0) S.catGoals[c.id]=v; else delete S.catGoals[c.id]; save(); toast(v ? `${c.name}: ${eur0(v)} a week` : `${c.name}: no goal`); });
+$("tr-editgoals").addEventListener("click", ()=>{ go("settings"); setTimeout(()=>$("goalsCard").scrollIntoView({behavior:"smooth", block:"start"}), 50); });
+$("ov-todayadd").addEventListener("click", ()=>openSheet(null));
+$("wkPrev").addEventListener("click", ()=>shiftWeek(1));
+$("wkNext").addEventListener("click", ()=>shiftWeek(-1));
+$("wkLabelBtn").addEventListener("click", ()=>{ if(weekOffset) setWeek(0, "from-right"); });
+// swipe on the overview: right = older week, left = newer week
+(function(){
+  const el = $("v-overview"); let sx=0, sy=0, st=0, on=false;
+  el.addEventListener("touchstart", e=>{ if(e.touches.length!==1){ on=false; return; } sx=e.touches[0].clientX; sy=e.touches[0].clientY; st=Date.now(); on=true; }, {passive:true});
+  el.addEventListener("touchend", e=>{
+    if(!on) return; on=false;
+    const p=e.changedTouches[0], dx=p.clientX-sx, dy=p.clientY-sy;
+    if(Math.abs(dx)>55 && Math.abs(dx)>Math.abs(dy)*1.6 && Date.now()-st<900) shiftWeek(dx>0 ? 1 : -1);
+  }, {passive:true});
+})();
 $("catEdit").addEventListener("change", e=>{
   const f=e.target.closest("[data-cf]"); if(f){ const c=S.cats.find(x=>x.id===f.dataset.cf); if(c){ c.fixed=f.checked; save();
-    toast(f.checked ? `"${c.name}" now left out of the weekly budget and charts` : `"${c.name}" counts in the weekly budget again`); } return; }
+    toast(f.checked ? `"${c.name}" now left out of the weekly budget and charts` : `"${c.name}" counts in the weekly budget again`); renderSettings(); } return; }
   const i=e.target.closest("[data-cn]"); if(!i) return; const c=S.cats.find(x=>x.id===i.dataset.cn); if(c && i.value.trim()){ c.name=i.value.trim(); save(); } });
 $("addCat").addEventListener("click", ()=>{ const id="c"+Date.now().toString(36); S.cats.splice(S.cats.length-1,0,{id,name:"New category",color:COLORS[S.cats.length%COLORS.length]}); save(); renderSettings();
   const inp=$("catEdit").querySelector(`[data-cn="${id}"]`); if(inp){ inp.focus(); inp.select(); } });
