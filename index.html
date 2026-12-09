@@ -83,6 +83,20 @@
 
     <!-- TRENDS -->
     <section id="v-trends" class="view hidden">
+      <div class="card" id="reportCard">
+        <div class="label">PDF report</div>
+        <p class="small muted">A neat summary with charts, a month-by-month breakdown, categories and top places. No account numbers or bank details.</p>
+        <div class="chips wrap" id="repQuick">
+          <button type="button" class="chip" data-rq="month">This month</button>
+          <button type="button" class="chip" data-rq="3m">Last 3 months</button>
+          <button type="button" class="chip" data-rq="year">This year</button>
+          <button type="button" class="chip" data-rq="all">Everything</button>
+        </div>
+        <label class="fld"><span class="lbl">From</span><input type="date" id="repFrom"></label>
+        <p class="small muted" style="margin:0 0 4px">Until today, <b id="repTo"></b></p>
+        <button class="btn" type="button" id="repBtn">Download PDF</button>
+        <button class="btn ghost hidden" type="button" id="repShare">Share PDF</button>
+      </div>
       <div class="card">
         <div class="label">Averages</div>
         <div class="stats" id="tr-avg"></div>
@@ -237,5 +251,7 @@
 <div id="toast" class="toast"></div>
 
 <script src="app.js"></script>
+<script src="report.js"></script>
+<script>initReportCard();</script>
 </body>
 </html>

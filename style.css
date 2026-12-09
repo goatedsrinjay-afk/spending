@@ -202,3 +202,4 @@ details.mrow:not([open]) .mname::after{content:" ▾";color:var(--muted)}
 .goalrow .cur{font-size:15px}
 .cmpline{margin-top:5px}
 .wn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#repQuick{margin-top:8px}

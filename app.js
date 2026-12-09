@@ -1,7 +1,7 @@
 "use strict";
 /* Spending — simple personal spending tracker. All data stays in this browser (localStorage). */
 
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const KEY = "spending.v1";
 const COLORS = ["#0F766E","#2563EB","#D97706","#7C3AED","#DB2777","#059669","#DC2626","#0891B2","#6B7280","#65A30D","#9333EA","#EA580C"];
 const DEFAULT_CATS = [
