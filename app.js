@@ -1,7 +1,7 @@
 "use strict";
 /* Spending — simple personal spending tracker. All data stays in this browser (localStorage). */
 
-const VERSION = "1.5.0";
+const VERSION = "1.5.1";
 const KEY = "spending.v1";
 const COLORS = ["#0F766E","#2563EB","#D97706","#7C3AED","#DB2777","#059669","#DC2626","#0891B2","#6B7280","#65A30D","#9333EA","#EA580C"];
 const DEFAULT_CATS = [
@@ -200,18 +200,30 @@ function maxWeekOffset(){
   const f = firstDate(); if(!f) return 0;
   return Math.max(0, Math.round((monday(today()) - monday(parseYmd(f))) / (7*86400000)));
 }
-// full weeks (Mon–Sun) from the first week with data up to last week
+// One consistent average for everything: all day-to-day spending from your first entry up to
+// yesterday (today isn't finished), per day. Per week = per day x 7, per month = per day x 30.44.
+const DAYS_PER_MONTH = 30.44;
+function avgStats(){
+  const f = firstDate(); if(!f) return null;
+  const fd = parseYmd(f), y = addDays(today(), -1);
+  if(y < fd) return null;
+  const days = Math.round((y - fd)/86400000) + 1, total = sumRange(f, ymd(y)), perDay = total/days;
+  return {from:fd, to:y, fromS:f, toS:ymd(y), days, total, perDay, perWeek:perDay*7, perMonth:perDay*DAYS_PER_MONTH};
+}
+// full weeks (Mon–Sun) that lie entirely after your first entry, up to last week
 function completeWeeks(){
   const f = firstDate(); if(!f) return [];
-  const cur = monday(today()), out = [];
-  for(let m=monday(parseYmd(f)); m<cur; m=addDays(m,7)) out.push({mon:m, total:sumRange(ymd(m), ymd(addDays(m,6)))});
+  const fd = parseYmd(f), cur = monday(today()), out = [];
+  let m = monday(fd); if(m < fd) m = addDays(m, 7);
+  for(; m<cur; m=addDays(m,7)) out.push({mon:m, total:sumRange(ymd(m), ymd(addDays(m,6)))});
   return out;
 }
-// full months from the first month with data up to last month
+// full calendar months that lie entirely after your first entry, up to last month
 function completeMonths(){
   const f = firstDate(); if(!f) return [];
   const t = today(), fd = parseYmd(f), out = [];
-  for(let a=new Date(fd.getFullYear(), fd.getMonth(), 1); a < new Date(t.getFullYear(), t.getMonth(), 1); a=new Date(a.getFullYear(), a.getMonth()+1, 1)){
+  let a0 = new Date(fd.getFullYear(), fd.getMonth(), 1); if(a0 < fd) a0 = new Date(fd.getFullYear(), fd.getMonth()+1, 1);
+  for(let a=a0; a < new Date(t.getFullYear(), t.getMonth(), 1); a=new Date(a.getFullYear(), a.getMonth()+1, 1)){
     const e = new Date(a.getFullYear(), a.getMonth()+1, 0);
     out.push({start:a, total:sumRange(ymd(a), ymd(e)), fixed:fixedRange(ymd(a), ymd(e))});
   }
@@ -267,9 +279,9 @@ function renderOverview(){
   $("ov-cmpLbl").textContent = isCur ? "Same point last week" : "Week before";
   $("ov-cmp").textContent = eur(cmp);
   deltaHtml(week, cmp, $("ov-delta"));
-  const avgW = mean(completeWeeks().map(w=>w.total));
+  const av = avgStats(), avgW = av ? av.perWeek : null;
   $("ov-avgw").textContent = avgW===null ? "—" : eur(avgW);
-  if(avgW===null){ $("ov-avgdelta").className="delta same"; $("ov-avgdelta").textContent="after your first full week"; }
+  if(avgW===null){ $("ov-avgdelta").className="delta same"; $("ov-avgdelta").textContent="from tomorrow on"; }
   else { deltaHtml(week, avgW, $("ov-avgdelta")); if(isCur) $("ov-avgdelta").textContent += " so far"; }
   const fx = fixedRange(monS, sunS), back = paidBackRange(monS, sunS), extra = [];
   if(fx>0) extra.push(`Plus fixed costs this week: <b>${eur(fx)}</b> (not counted above)`);
@@ -353,13 +365,13 @@ function renderTrends(){
   const t = today(), curMon = monday(t), todayS = ymd(t), f = firstDate();
   const cw = completeWeeks(), cm = completeMonths();
   const wt = cw.map(w=>w.total), mt = cm.map(m=>m.total);
-  const avgW = mean(wt), avgM = mean(mt), medW = median(wt);
+  const av = avgStats(), medW = median(wt);
   const stat = (k,v,sub) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div>${sub?`<div class="s">${sub}</div>`:""}</div>`;
-  $("tr-avg").innerHTML = !f ? `<p class="muted small">Add or import some spending first.</p>` :
-    stat("Per week", avgW===null?"—":eur(avgW), cw.length+" full week"+(cw.length===1?"":"s")) +
-    stat("Per month", avgM===null?"—":eur(avgM), cm.length ? cm.length+" full month"+(cm.length===1?"":"s") : "after your first full month") +
-    stat("Per day", avgW===null?"—":eur(avgW/7), "based on full weeks") +
-    stat("Typical week", medW===null?"—":eur(medW), "median: half your weeks are below this");
+  $("tr-avg").innerHTML = !f ? `<p class="muted small">Add or import some spending first.</p>` : !av ? `<p class="muted small">Averages appear from tomorrow, once your first day is complete.</p>` :
+    stat("Per day", eur(av.perDay), `${av.days} day${av.days===1?"":"s"} so far`) +
+    stat("Per week", eur(av.perWeek), "per day × 7") +
+    stat("Per month", eur(av.perMonth), "per day × 30.4") +
+    stat("Typical week", medW===null?"—":eur(medW), medW===null ? "after your first full week" : `median of ${wt.length} full week${wt.length===1?"":"s"}`);
   const notes = [];
   if(cw.length){
     const hi = cw.reduce((a,b)=>b.total>a.total?b:a), lo = cw.reduce((a,b)=>b.total<a.total?b:a);
@@ -367,7 +379,7 @@ function renderTrends(){
   }
   const fxAvg = mean(cm.map(m=>m.fixed));
   if(fxAvg>0) notes.push(`Day-to-day spending only. Rent &amp; bills add about <b>${eur0(fxAvg)}</b> a month on top.`);
-  if(f) notes.push(`Since ${parseYmd(f).toLocaleDateString("en-GB",{day:"numeric", month:"long", year:"numeric"})}.`);
+  if(av) notes.push(`Averages use all your spending from ${av.from.toLocaleDateString("en-GB",{day:"numeric", month:"long", year:"numeric"})} to yesterday (${eur(av.total)} over ${av.days} days). Today isn't over yet, so it's left out.`);
   $("tr-avg").nextElementSibling.innerHTML = notes.join("<br>");
 
   // goals
@@ -448,11 +460,11 @@ function renderTrends(){
 
   // per category, average full week
   const crow = S.cats.filter(c=>!c.fixed).map(c=>{
-    const tot = cw.reduce((s,w)=>s+S.tx.filter(x=>x.cat===c.id && x.date>=ymd(w.mon) && x.date<=ymd(addDays(w.mon,6))).reduce((a,x)=>a+x.amount,0),0);
-    return {c, v: cw.length ? tot/cw.length : 0, g:S.catGoals[c.id]||0};
+    const tot = av ? S.tx.filter(x=>x.cat===c.id && x.date>=av.fromS && x.date<=av.toS).reduce((a,x)=>a+x.amount,0) : 0;
+    return {c, v: av ? tot/(av.days/7) : 0, g:S.catGoals[c.id]||0};
   }).filter(r=>Math.abs(r.v)>0.004 || r.g>0).sort((a,b)=>b.v-a.v);
   const cmx = Math.max(1,...crow.flatMap(r=>[r.v,r.g]));
-  $("tr-cats").innerHTML = !cw.length ? `<p class="muted small">Shows after your first full week.</p>` : crow.map(r=>
+  $("tr-cats").innerHTML = !av ? `<p class="muted small">Shows from tomorrow on.</p>` : crow.map(r=>
     `<div class="mcat" data-catgo="${esc(r.c.id)}"><span><i class="dot" style="background:${r.c.color}"></i>${esc(r.c.name)}</span><span class="v${r.g>0&&r.v>r.g?" over-txt":""}">${eur(r.v)}${r.g>0?` <span class="muted small">/ ${eur0(r.g)}</span>`:""}</span>
       <div class="bar"><div style="width:${Math.max(0,r.v)/cmx*100}%;background:${r.c.color}"></div>${r.g>0?`<i class="goaltick" style="left:${r.g/cmx*100}%"></i>`:""}</div></div>`).join("");
 }
